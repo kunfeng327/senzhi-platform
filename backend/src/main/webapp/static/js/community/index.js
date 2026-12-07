@@ -84,6 +84,7 @@
     }
     const rows = data.list || [];
     state.pageNum = data.pageNum || 1;
+    grid.innerHTML = '';
     if (!rows.length) {
       grid.innerHTML = '<div class="text-center text-muted py-5 w-100">暂无数据，换个关键词或分类试试</div>';
     }
