@@ -40,6 +40,20 @@
       + esc(title) + '</h6>' + (extra || '') + '</div><div class="card-body">' + bodyHtml + '</div></div>';
   }
 
+  /**
+   * 打卡列：已到达次数 / 应到次数。
+   * 应到次数取"必到点至少 1 次"与"实际打卡次数"的较大值，
+   * 避免没打过卡的必到点显示成 0/0 看不出还没完成任务。
+   */
+  function checkinCell(p) {
+    const arrived = Number(p.arrived_count) || 0;
+    const visits = Number(p.visit_count) || 0;
+    const need = Math.max(Number(p.must_arrive) === 1 ? 1 : 0, visits);
+    const danger = Number(p.must_arrive) === 1 && arrived === 0;
+    return '<span' + (danger ? ' class="text-danger fw-bold"' : '') + ' title="已到达次数 / 应到次数">'
+      + arrived + '/' + need + '</span>';
+  }
+
   function render(d, visits, stats) {
     const actions = d.actions || {};
     const snap = d.snapshot || {};
@@ -89,7 +103,7 @@
         + (d.points || []).map((p) => '<tr><td>' + Number(p.seq) + '</td><td>' + esc(p.name) + '</td><td>' + esc(T.dict(T.POINT_TYPE, p.point_type)) + '</td><td>'
           + (p.line_coords ? '<span class="small">样线 ' + esc(p.line_coords) + '</span>' : T.coord(p.longitude, p.latitude)) + '</td><td>' + Number(p.arrive_radius) + ' 米</td><td>'
           + (Number(p.must_arrive) === 1 ? '是' : '否') + '</td><td>照片 ' + Number(p.min_photos) + ' / 音频 ' + Number(p.min_audios) + '</td><td>'
-          + Number(p.arrived_count) + '/' + Number(p.visit_count) + '</td><td>' + T.text(p.note) + '</td><td class="text-nowrap" data-id="' + p.id + '"></td></tr>').join('')
+          + checkinCell(p) + '</td><td>' + T.text(p.note) + '</td><td class="text-nowrap" data-id="' + p.id + '"></td></tr>').join('')
         + '</tbody></table></div>', '<span id="tk-add-point"></span>')
 
       + panel('打卡记录', T.visitTable(visits) + '<div class="small text-muted">核验结果：距点位不超过到达半径且定位精度不超过 50 米为“到达”，否则记为“超出范围”。</div>')

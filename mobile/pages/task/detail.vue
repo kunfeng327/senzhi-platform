@@ -59,7 +59,7 @@
         <view v-for="p in task.points" :key="p.id" class="sz-kv">
           <text class="sz-kv-label">{{ p.seq }}. {{ p.name }}</text>
           <text class="sz-kv-value">{{ typeOf(p.point_type) }} · {{ p.longitude === null || p.longitude === undefined ? '样线' : fmtLngLat(p.longitude, p.latitude) }}
-            · 到达 {{ p.arrived_count }}/{{ p.visit_count }}</text>
+            · 到达 {{ p.arrived_count }}/{{ needVisits(p) }}</text>
         </view>
       </view>
 
@@ -161,6 +161,10 @@ export default {
     fmtLngLat,
     typeOf(v) {
       return POINT_TYPE[v] || v
+    },
+    /** 应到次数：必到点至少 1 次，实际打卡更多时以打卡次数为准 */
+    needVisits(p) {
+      return Math.max(Number(p.must_arrive) === 1 ? 1 : 0, Number(p.visit_count) || 0)
     },
     async load() {
       if (!this.id) {
