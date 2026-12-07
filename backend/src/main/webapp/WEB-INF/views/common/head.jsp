@@ -13,7 +13,7 @@
     <title><c:out value="${empty title ? '森知平台' : title}"/> · 森知野生动植物识别与知识服务平台</title>
     <link rel="stylesheet" href="${ctx}/static/vendor/bootstrap/bootstrap.min.css">
     <link rel="stylesheet" href="${ctx}/static/vendor/leaflet/leaflet.css">
-    <link rel="stylesheet" href="${ctx}/static/css/sz.css">
+    <link rel="stylesheet" href="${ctx}/static/css/sz.css?v=<%= com.senzhi.common.web.AssetVersion.STAMP %>">
 </head>
 <body data-ctx="${ctx}">
 <jsp:include page="navbar.jsp"/>

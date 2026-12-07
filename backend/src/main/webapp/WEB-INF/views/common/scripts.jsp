@@ -8,7 +8,7 @@
 <script src="${ctx}/static/vendor/bootstrap/bootstrap.bundle.min.js"></script>
 <script src="${ctx}/static/vendor/leaflet/leaflet.js"></script>
 <script src="${ctx}/static/vendor/echarts/echarts.min.js"></script>
-<script src="${ctx}/static/js/sz-core.js"></script>
-<script src="${ctx}/static/js/sz-map.js"></script>
-<script src="${ctx}/static/js/sz-list.js"></script>
-<script src="${ctx}/static/js/sz-common.js"></script>
+<script src="${ctx}/static/js/sz-core.js?v=<%= com.senzhi.common.web.AssetVersion.STAMP %>"></script>
+<script src="${ctx}/static/js/sz-map.js?v=<%= com.senzhi.common.web.AssetVersion.STAMP %>"></script>
+<script src="${ctx}/static/js/sz-list.js?v=<%= com.senzhi.common.web.AssetVersion.STAMP %>"></script>
+<script src="${ctx}/static/js/sz-common.js?v=<%= com.senzhi.common.web.AssetVersion.STAMP %>"></script>

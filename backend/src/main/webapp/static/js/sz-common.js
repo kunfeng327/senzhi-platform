@@ -31,16 +31,22 @@
     const act = bar.querySelector('a.active');
     if (act) {
       const group = act.closest('details');
-      if (group) group.open = true;
+      if (group) {
+        group.open = true;
+        group.classList.add('has-active');
+      }
     }
 
-    // 恢复上次的位置；没有记录时把当前项滚到中间，避免停在第 1 屏看不到高亮
+    // 先恢复上次的滚动位置，再兜底：只要当前项没完整落在可视区，就把它滚到中间
     let saved = null;
     try { saved = sessionStorage.getItem(KEY); } catch (e) { /* 取不到就当没有记录 */ }
-    if (saved !== null) {
-      bar.scrollTop = Number(saved) || 0;
-    } else if (act) {
-      bar.scrollTop = Math.max(0, act.offsetTop - bar.clientHeight / 2);
+    if (saved !== null) bar.scrollTop = Number(saved) || 0;
+    if (act) {
+      const box = bar.getBoundingClientRect();
+      const it = act.getBoundingClientRect();
+      if (it.top < box.top || it.bottom > box.bottom - 4) {
+        bar.scrollTop += (it.top - box.top) - (box.height - it.height) / 2;
+      }
     }
 
     // 跳转前先落盘：滚动事件有节流，点击链接时立即保存一次

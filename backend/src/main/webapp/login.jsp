@@ -8,7 +8,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>登录 · 森知野生动植物识别与知识服务平台</title>
     <link rel="stylesheet" href="${ctx}/static/vendor/bootstrap/bootstrap.min.css">
-    <link rel="stylesheet" href="${ctx}/static/css/sz.css">
+    <link rel="stylesheet" href="${ctx}/static/css/sz.css?v=<%= com.senzhi.common.web.AssetVersion.STAMP %>">
 </head>
 <body class="sz-login-body" data-ctx="${ctx}">
 <div class="sz-login-wrap">
@@ -86,7 +86,7 @@
 </div>
 
 <script src="${ctx}/static/vendor/bootstrap/bootstrap.bundle.min.js"></script>
-<script src="${ctx}/static/js/sz-core.js"></script>
+<script src="${ctx}/static/js/sz-core.js?v=<%= com.senzhi.common.web.AssetVersion.STAMP %>"></script>
 <script>
 (function () {
   const ctx = document.body.getAttribute('data-ctx');

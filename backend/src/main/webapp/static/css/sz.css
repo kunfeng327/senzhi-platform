@@ -180,6 +180,11 @@ body {
   color: var(--sz-primary);
 }
 
+.sz-nav-group.has-active summary {
+  color: var(--sz-primary);
+  font-weight: 700;
+}
+
 .sz-nav-group a.active {
   background: #bbf7d0;
   color: #14532d;
