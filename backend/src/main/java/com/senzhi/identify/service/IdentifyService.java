@@ -229,7 +229,7 @@ public class IdentifyService {
         }
         String background = Queries.optional(text(body.get("background")), 500, "观察背景");
         taskMapper.updateReview(id, "REQUESTED", background);
-        support.notifyExperts(me.getId(), "EXPERT_ASSIGN", id, me.getDisplayName() + " 提交的识别任务 "
+        support.notifyExperts(me.getId(), "IDENTIFY_REVIEW", id, me.getDisplayName() + " 提交的识别任务 "
                 + task.getTaskNo() + "（" + typeName(task.getTaskType()) + "）申请专家确认"
                 + (background == null ? "" : "：" + background));
     }

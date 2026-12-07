@@ -18,6 +18,9 @@ export const REPLY_NAMES = { REPLY: '专家答复', REQUEST: '专家请求', SUP
 export const NOTICE_TYPES = {
   EXPERT_ASSIGN: '专家分派', SUPPLEMENT: '补充材料', REPLY: '专家答复', ACCEPT: '专家接收',
   EXPERT_CLOSED: '问题已解决', EXPERT_REVIEW: '专家申请审核',
+  IDENTIFY_REVIEW: '识图复核', OBSERVATION_REVIEW: '观察复核', REVIEW: '复核结论',
+  TASK: '调查任务', COMMUNITY_REVIEW: '分享审核', COMMUNITY_COMMENT: '分享评论',
+  COMMUNITY_REPORT: '举报处理',
 }
 
 export function goQuestion(id) {

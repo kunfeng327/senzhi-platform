@@ -838,7 +838,7 @@ ins('notification', [
     dict(id=1, receiver_id=9, sender_id=2, biz_type='EXPERT_ASSIGN', biz_id=4, content='有新的专家问题待接收：如何区分喜鹊与灰喜鹊', is_read=0, created_at='2026-11-20 09:00:00'),
     dict(id=2, receiver_id=11, sender_id=8, biz_type='SUPPLEMENT', biz_id=1, content='专家请补充问题「如何判断这株植物的主要特征」的材料', is_read=1, created_at='2026-11-08 10:00:00'),
     dict(id=3, receiver_id=11, sender_id=8, biz_type='REPLY', biz_id=1, content='您的问题「如何判断这株植物的主要特征」已有专家答复', is_read=0, created_at='2026-11-10 10:00:00'),
-    dict(id=4, receiver_id=13, sender_id=2, biz_type='REVIEW', biz_id=9, content='您的分享《元宝枫的翅果》已进入审核', is_read=0, created_at='2026-11-12 12:00:00'),
+    dict(id=4, receiver_id=12, sender_id=2, biz_type='COMMUNITY_REVIEW', biz_id=9, content='您的分享《元宝枫的翅果》已进入审核', is_read=0, created_at='2026-11-12 12:00:00'),
     dict(id=5, receiver_id=5, sender_id=3, biz_type='ACCEPT', biz_id=3, content='任务 T-003 有 1 条观察记录被退回补正', is_read=0, created_at='2026-11-20 09:00:00'),
 ])
 ins('operation_log', [

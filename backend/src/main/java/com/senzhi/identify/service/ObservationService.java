@@ -421,7 +421,7 @@ public class ObservationService {
         // observation 表没有申请说明列：申请说明写入 review_comment，上一轮专家意见保留在复核历史中
         observationMapper.updateReview(id, "REQUESTED", o.getStatus(),
                 background == null ? null : "申请复核：" + background, null);
-        support.notifyExperts(me.getId(), "EXPERT_ASSIGN", id, me.getDisplayName() + " 提交的观察记录 "
+        support.notifyExperts(me.getId(), "OBSERVATION_REVIEW", id, me.getDisplayName() + " 提交的观察记录 "
                 + o.getObserveNo() + " 申请专家复核" + (background == null ? "" : "：" + background));
     }
 

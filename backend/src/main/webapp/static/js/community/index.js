@@ -93,7 +93,7 @@
       col.className = 'col-12 col-md-6 col-xl-4';
       col.innerHTML = '<div class="card h-100 shadow-sm cz-card">'
         + (r.cover_url ? '<div class="cz-cover"><img src="' + esc(r.cover_url) + '" alt="帖子图片" loading="lazy"></div>' : '')
-        + '<div class="card-body"><span class="badge text-bg-success-subtle">' + esc(CAT[r.category] || r.category) + '</span>'
+        + '<div class="card-body"><span class="badge bg-success-subtle text-success-emphasis">' + esc(CAT[r.category] || r.category) + '</span>'
         + '<h6 class="card-title mt-1">' + esc(r.title) + '</h6>'
         + '<div class="small text-muted">' + esc(r.author_name || '') + ' · ' + esc(SZ.fmtTime(r.published_at || r.created_at)) + '</div></div>'
         + '<div class="card-footer bg-transparent d-flex small text-muted">'
