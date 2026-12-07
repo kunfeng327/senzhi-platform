@@ -79,8 +79,18 @@ export function request(options = {}) {
           reject(new Error((body && body.message) || '登录已失效，请重新登录'))
           return
         }
-        if (res.statusCode < 200 || res.statusCode >= 300 || !body || body.code !== 200) {
+        if (res.statusCode < 200 || res.statusCode >= 300 || !body) {
           reject(new Error((body && body.message) || ('请求失败（HTTP ' + res.statusCode + '）')))
+          return
+        }
+        if (body.code === undefined) {
+          // 少数公开接口直接返回数据本身而不套 {code,message,data} 信封，
+          // 例如 /api/home/portal 同时供桌面首页 JSP 使用，改成信封会破坏桌面端。
+          resolve(body)
+          return
+        }
+        if (body.code !== 200) {
+          reject(new Error(body.message || '请求失败'))
           return
         }
         resolve(body.data)
