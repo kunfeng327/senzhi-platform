@@ -1,0 +1,17 @@
+target/
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+node_modules/
+unpackage/
+.hbuilderx/
+deploy/
+runtime/
+*.log
+*.war
+*.local.properties
+.DS_Store
+Thumbs.db

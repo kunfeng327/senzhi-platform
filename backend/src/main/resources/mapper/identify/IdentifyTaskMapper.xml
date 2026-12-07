@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.identify.mapper.IdentifyTaskMapper">
+
+    <insert id="insert" parameterType="com.senzhi.identify.entity.IdentifyTask"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO identify_task (task_no, user_id, task_type, attachment_id, mode, status,
+                                   request_time, review_status)
+        VALUES (#{taskNo}, #{userId}, #{taskType}, #{attachmentId}, #{mode}, #{status},
+                #{requestTime}, #{reviewStatus})
+    </insert>
+
+    <select id="selectById" resultType="com.senzhi.identify.entity.IdentifyTask">
+        SELECT * FROM identify_task WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <update id="updateStatus">
+        UPDATE identify_task
+        SET status = #{status}, error_msg = #{errorMsg}, finish_time = #{finishTime}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateReview">
+        UPDATE identify_task
+        SET review_status = #{reviewStatus}, review_request = #{reviewRequest}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateReviewIfRequested">
+        UPDATE identify_task
+        SET review_status = #{reviewStatus}
+        WHERE id = #{id} AND is_deleted = 0 AND review_status = 'REQUESTED'
+    </update>
+
+    <update id="logicDelete">
+        UPDATE identify_task SET is_deleted = 1 WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <sql id="pageWhere">
+        FROM identify_task t
+        LEFT JOIN attachment a ON a.id = t.attachment_id AND a.is_deleted = 0
+        LEFT JOIN user u ON u.id = t.user_id
+        WHERE t.is_deleted = 0
+        <if test="p.taskType != null">AND t.task_type = #{p.taskType}</if>
+        <if test="p.status != null">AND t.status = #{p.status}</if>
+        <if test="p.kw != null">
+            AND (t.task_no LIKE CONCAT('%', #{p.kw}, '%') OR t.error_msg LIKE CONCAT('%', #{p.kw}, '%'))
+        </if>
+        <include refid="com.senzhi.common.mapper.BaseSql.scope"/>
+    </sql>
+
+    <!-- 候选结果摘要：按名次拼接物种名、个体编号或结果标签 -->
+    <select id="page" resultType="map">
+        SELECT t.*, u.real_name AS user_name, a.stored_name, a.original_name, a.media_type,
+               (SELECT GROUP_CONCAT(CASE
+                                        WHEN r.species_id IS NOT NULL THEN sp.name
+                                        WHEN r.individual_no IS NOT NULL THEN CONCAT('个体 ', r.individual_no)
+                                        WHEN r.target_count IS NOT NULL THEN CONCAT('目标数 ', r.target_count)
+                                        ELSE r.label END
+                                    ORDER BY r.rank_no SEPARATOR ' / ')
+                FROM identify_result r
+                LEFT JOIN species sp ON sp.id = r.species_id
+                WHERE r.task_id = t.id) AS summary
+        <include refid="pageWhere"/>
+        ORDER BY t.id DESC
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*) <include refid="pageWhere"/>
+    </select>
+
+    <!-- 候选池：已发布物种；给出目时，用递归取其全部下级分类下的物种 -->
+    <select id="candidateSpecies" resultType="map">
+        SELECT s.id, s.name, s.scientific_name, s.species_no
+        FROM species s
+        WHERE s.is_deleted = 0 AND s.status = 'PUBLISHED' AND s.category = #{category}
+        <if test="orderIds != null and orderIds.size() > 0">
+            AND s.taxon_id IN (
+                WITH RECURSIVE sub AS (
+                    SELECT t.id FROM taxon t
+                    WHERE t.is_deleted = 0 AND t.id IN
+                    <foreach collection="orderIds" item="x" open="(" separator="," close=")">#{x}</foreach>
+                    UNION ALL
+                    SELECT c.id FROM taxon c JOIN sub p ON c.parent_id = p.id WHERE c.is_deleted = 0
+                )
+                SELECT id FROM sub
+            )
+        </if>
+        ORDER BY s.id
+    </select>
+
+    <select id="orderIdsByName" resultType="long">
+        SELECT id FROM taxon
+        WHERE is_deleted = 0 AND taxon_rank = 'ORDER' AND name LIKE CONCAT('%', #{name}, '%')
+    </select>
+
+</mapper>

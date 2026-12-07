@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.area.mapper.ZoneMapper">
+
+    <insert id="insert" parameterType="com.senzhi.area.entity.AreaZone"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO area_zone (zone_no, area_id, name, boundary_type, boundary, boundary_version,
+                               manager_id, status)
+        VALUES (#{zoneNo}, #{areaId}, #{name}, #{boundaryType}, #{boundary}, #{boundaryVersion},
+                #{managerId}, #{status})
+    </insert>
+
+    <update id="update" parameterType="com.senzhi.area.entity.AreaZone">
+        UPDATE area_zone
+        SET name = #{name}, boundary_type = #{boundaryType}, boundary = #{boundary},
+            boundary_version = #{boundaryVersion}, manager_id = #{managerId}, status = #{status}
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <select id="selectById" resultType="com.senzhi.area.entity.AreaZone">
+        SELECT * FROM area_zone WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <select id="listByArea" resultType="map">
+        SELECT z.id, z.zone_no, z.area_id, z.name, z.boundary_type, z.boundary, z.boundary_version,
+               z.manager_id, z.status, z.created_at, z.updated_at,
+               u.real_name AS manager_name,
+               (SELECT COUNT(*) FROM field_task f WHERE f.zone_id = z.id AND f.is_deleted = 0) AS task_count
+        FROM area_zone z
+        LEFT JOIN user u ON u.id = z.manager_id
+        WHERE z.area_id = #{areaId} AND z.is_deleted = 0
+        ORDER BY z.id
+    </select>
+
+    <update id="logicDelete">
+        UPDATE area_zone SET is_deleted = 1 WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <select id="countTasks" resultType="long">
+        SELECT COUNT(*) FROM field_task WHERE zone_id = #{id} AND is_deleted = 0
+    </select>
+
+    <select id="countManagingInOrg" resultType="long">
+        SELECT COUNT(*) FROM area_zone z
+        JOIN work_area a ON a.id = z.area_id
+        WHERE a.org_id = #{orgId} AND z.manager_id = #{userId} AND z.is_deleted = 0
+    </select>
+
+    <update id="logicDeleteByArea">
+        UPDATE area_zone SET is_deleted = 1 WHERE area_id = #{areaId} AND is_deleted = 0
+    </update>
+
+</mapper>

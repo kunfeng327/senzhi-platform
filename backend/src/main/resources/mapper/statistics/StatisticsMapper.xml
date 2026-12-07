@@ -1,0 +1,436 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.statistics.mapper.StatisticsMapper">
+
+    <!--
+      数据范围：p.orgId 为空表示全平台；否则限定本单位。
+      使用处通过 <property name="col" value="o.org_id"/> 指定单位列，列名来自服务端代码。
+    -->
+    <sql id="orgOf">
+        <if test="p.orgId != null">AND ${col} = #{p.orgId}</if>
+    </sql>
+
+    <!-- 没有单位列的表，按记录所属用户的单位过滤，${col} 为用户外键列 -->
+    <sql id="orgOfUser">
+        <if test="p.orgId != null">
+            AND EXISTS (SELECT 1 FROM user su WHERE su.id = ${col} AND su.org_id = #{p.orgId})
+        </if>
+    </sql>
+
+    <sql id="kwLike">
+        <bind name="pattern" value="'%' + p.kw + '%'"/>
+    </sql>
+
+    <!-- ============================== 概览卡片 ============================== -->
+
+    <select id="speciesByCategory" resultType="map">
+        SELECT CASE WHEN category IN ('ANIMAL', 'PLANT') THEN category ELSE 'OTHER' END AS category,
+               COUNT(*) AS cnt
+        FROM species
+        WHERE is_deleted = 0
+        GROUP BY CASE WHEN category IN ('ANIMAL', 'PLANT') THEN category ELSE 'OTHER' END
+    </select>
+
+    <select id="sampleByMedia" resultType="map">
+        SELECT media_type, COUNT(*) AS cnt
+        FROM species_sample
+        WHERE is_deleted = 0
+        <include refid="orgOf"><property name="col" value="species_sample.org_id"/></include>
+        GROUP BY media_type
+    </select>
+
+    <select id="observationByStatus" resultType="map">
+        SELECT status, COUNT(*) AS cnt
+        FROM observation o
+        WHERE o.is_deleted = 0
+        <include refid="orgOf"><property name="col" value="o.org_id"/></include>
+        GROUP BY status
+    </select>
+
+    <select id="userByRole" resultType="map">
+        SELECT r.id AS role_id, r.code AS role_code, r.name AS role_name, COUNT(DISTINCT u.id) AS cnt
+        FROM user u
+        JOIN user_role ur ON ur.user_id = u.id
+        JOIN role r ON r.id = ur.role_id AND r.is_deleted = 0
+        WHERE u.is_deleted = 0
+        <include refid="orgOf"><property name="col" value="u.org_id"/></include>
+        GROUP BY r.id, r.code, r.name
+        ORDER BY r.id
+    </select>
+
+    <select id="postByStatus" resultType="map">
+        SELECT p.status, COUNT(*) AS cnt
+        FROM post p
+        WHERE p.is_deleted = 0
+        <include refid="orgOfUser"><property name="col" value="p.author_id"/></include>
+        GROUP BY p.status
+    </select>
+
+    <select id="countQuestions" resultType="long">
+        SELECT COUNT(*)
+        FROM expert_question q
+        WHERE q.is_deleted = 0
+        <include refid="orgOfUser"><property name="col" value="q.user_id"/></include>
+    </select>
+
+    <!-- 任务所属单位取作业区的单位；任务不得脱离作业区建立 -->
+    <select id="taskByStatus" resultType="map">
+        SELECT t.status, COUNT(*) AS cnt
+        FROM field_task t
+        JOIN work_area a ON a.id = t.area_id
+        WHERE t.is_deleted = 0
+        <include refid="orgOf"><property name="col" value="a.org_id"/></include>
+        GROUP BY t.status
+    </select>
+
+    <select id="pendingReview" resultType="map">
+        SELECT 'OBSERVATION' AS kind, COUNT(*) AS cnt
+        FROM observation o
+        WHERE o.is_deleted = 0 AND o.review_status = 'REQUESTED'
+        <include refid="orgOf"><property name="col" value="o.org_id"/></include>
+        UNION ALL
+        SELECT 'IDENTIFY_TASK' AS kind, COUNT(*) AS cnt
+        FROM identify_task it
+        WHERE it.is_deleted = 0 AND it.review_status = 'REQUESTED'
+        <include refid="orgOfUser"><property name="col" value="it.user_id"/></include>
+    </select>
+
+    <select id="pendingAudit" resultType="map">
+        SELECT 'NEW_POST' AS kind, COUNT(*) AS cnt
+        FROM post p
+        WHERE p.is_deleted = 0 AND p.status = 'PENDING'
+        <include refid="orgOfUser"><property name="col" value="p.author_id"/></include>
+        UNION ALL
+        SELECT 'EDITED_POST' AS kind, COUNT(*) AS cnt
+        FROM post p
+        WHERE p.is_deleted = 0 AND p.has_pending = 1 AND p.status != 'PENDING'
+        <include refid="orgOfUser"><property name="col" value="p.author_id"/></include>
+    </select>
+
+    <!-- ============================== 趋势与分布 ============================== -->
+
+    <!-- 四类数据各按创建日期聚合，缺失的日期由服务层补 0 -->
+    <select id="dailyTrend" resultType="map">
+        SELECT 'observation' AS kind, DATE_FORMAT(o.created_at, '%Y-%m-%d') AS day, COUNT(*) AS cnt
+        FROM observation o
+        WHERE o.is_deleted = 0 AND o.created_at <![CDATA[>=]]> #{p.from}
+        <include refid="orgOf"><property name="col" value="o.org_id"/></include>
+        GROUP BY DATE_FORMAT(o.created_at, '%Y-%m-%d')
+        UNION ALL
+        SELECT 'sample' AS kind, DATE_FORMAT(ss.created_at, '%Y-%m-%d') AS day, COUNT(*) AS cnt
+        FROM species_sample ss
+        WHERE ss.is_deleted = 0 AND ss.created_at <![CDATA[>=]]> #{p.from}
+        <include refid="orgOf"><property name="col" value="ss.org_id"/></include>
+        GROUP BY DATE_FORMAT(ss.created_at, '%Y-%m-%d')
+        UNION ALL
+        SELECT 'post' AS kind, DATE_FORMAT(p.created_at, '%Y-%m-%d') AS day, COUNT(*) AS cnt
+        FROM post p
+        WHERE p.is_deleted = 0 AND p.created_at <![CDATA[>=]]> #{p.from}
+        <include refid="orgOfUser"><property name="col" value="p.author_id"/></include>
+        GROUP BY DATE_FORMAT(p.created_at, '%Y-%m-%d')
+        UNION ALL
+        SELECT 'task' AS kind, DATE_FORMAT(t.created_at, '%Y-%m-%d') AS day, COUNT(*) AS cnt
+        FROM field_task t
+        JOIN work_area a ON a.id = t.area_id
+        WHERE t.is_deleted = 0 AND t.created_at <![CDATA[>=]]> #{p.from}
+        <include refid="orgOf"><property name="col" value="a.org_id"/></include>
+        GROUP BY DATE_FORMAT(t.created_at, '%Y-%m-%d')
+    </select>
+
+    <select id="speciesTop" resultType="map">
+        SELECT s.id AS species_id, s.species_no, s.name, s.category, COUNT(*) AS cnt
+        FROM observation o
+        JOIN species s ON s.id = o.species_id AND s.is_deleted = 0
+        WHERE o.is_deleted = 0 AND o.species_id IS NOT NULL
+        <include refid="orgOf"><property name="col" value="o.org_id"/></include>
+        GROUP BY s.id, s.species_no, s.name, s.category
+        ORDER BY cnt DESC, s.id
+        LIMIT #{p.limit}
+    </select>
+
+    <select id="sampleByCategory" resultType="map">
+        SELECT CASE WHEN ss.species_id IS NULL THEN 'UNIDENTIFIED' ELSE s.category END AS category,
+               ss.media_type, COUNT(*) AS cnt
+        FROM species_sample ss
+        LEFT JOIN species s ON s.id = ss.species_id
+        WHERE ss.is_deleted = 0
+        <include refid="orgOf"><property name="col" value="ss.org_id"/></include>
+        GROUP BY CASE WHEN ss.species_id IS NULL THEN 'UNIDENTIFIED' ELSE s.category END, ss.media_type
+        ORDER BY cnt DESC
+    </select>
+
+    <!-- 只返回作业区中心点，不返回观察记录的实测位置 -->
+    <select id="geoByArea" resultType="map">
+        SELECT a.id AS area_id, a.name, a.region,
+               COUNT(*) AS cnt, a.center_lng, a.center_lat
+        FROM observation o
+        JOIN work_area a ON a.id = o.work_area_id
+        WHERE o.is_deleted = 0
+        <include refid="orgOf"><property name="col" value="o.org_id"/></include>
+        GROUP BY a.id, a.name, a.region, a.center_lng, a.center_lat
+        ORDER BY cnt DESC, a.id
+    </select>
+
+    <select id="geoByRegion" resultType="map">
+        SELECT a.region AS name, COUNT(*) AS cnt,
+               ROUND(AVG(a.center_lng), 4) AS center_lng,
+               ROUND(AVG(a.center_lat), 4) AS center_lat
+        FROM observation o
+        JOIN work_area a ON a.id = o.work_area_id AND a.region IS NOT NULL
+        WHERE o.is_deleted = 0
+        <include refid="orgOf"><property name="col" value="o.org_id"/></include>
+        GROUP BY a.region
+        ORDER BY cnt DESC, a.region
+    </select>
+
+    <select id="countGeoUnassigned" resultType="long">
+        SELECT COUNT(*)
+        FROM observation o
+        WHERE o.is_deleted = 0 AND o.work_area_id IS NULL
+        <include refid="orgOf"><property name="col" value="o.org_id"/></include>
+    </select>
+
+    <!-- ============================== 用户贡献 ============================== -->
+
+    <sql id="userWhere">
+        <where>
+            u.is_deleted = 0
+            <include refid="orgOf"><property name="col" value="u.org_id"/></include>
+            <if test="p.kw != null">
+                <include refid="kwLike"/>
+                AND (u.username LIKE #{pattern} OR u.real_name LIKE #{pattern})
+            </if>
+            <if test="p.roleId != null">
+                AND EXISTS (SELECT 1 FROM user_role x WHERE x.user_id = u.id AND x.role_id = #{p.roleId})
+            </if>
+            <if test="p.status != null">AND u.status = #{p.status}</if>
+        </where>
+    </sql>
+
+    <sql id="userCounts">
+        (SELECT COUNT(*) FROM observation x WHERE x.user_id = u.id AND x.is_deleted = 0) AS observation_count,
+        (SELECT COUNT(*) FROM species_sample x WHERE x.creator_id = u.id AND x.is_deleted = 0) AS sample_count,
+        (SELECT COUNT(*) FROM post x WHERE x.author_id = u.id AND x.is_deleted = 0) AS post_count,
+        (SELECT COUNT(*) FROM expert_question x WHERE x.user_id = u.id AND x.is_deleted = 0) AS question_count,
+        (SELECT COUNT(*) FROM field_task x
+            WHERE x.is_deleted = 0 AND (x.executor_id = u.id OR x.leader_id = u.id)) AS task_count
+    </sql>
+
+    <select id="pageUsers" resultType="map">
+        SELECT u.id, u.username, u.real_name, u.status, u.created_at, o.name AS org_name,
+               GROUP_CONCAT(DISTINCT r.name ORDER BY r.id SEPARATOR '、') AS role_names,
+               <include refid="userCounts"/>
+        FROM user u
+        LEFT JOIN organization o ON o.id = u.org_id
+        LEFT JOIN user_role ur ON ur.user_id = u.id
+        LEFT JOIN role r ON r.id = ur.role_id AND r.is_deleted = 0
+        <include refid="userWhere"/>
+        GROUP BY u.id, u.username, u.real_name, u.status, u.created_at, o.name
+        ORDER BY ${p.orderBy} ${p.orderDir}, u.id
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="countUsers" resultType="long">
+        SELECT COUNT(*)
+        FROM user u
+        <include refid="userWhere"/>
+    </select>
+
+    <!-- ============================== 专家工作量 ============================== -->
+
+    <!-- 处理时长：问答取提问到首次答复的时间，复核取目标记录创建到复核结论的时间 -->
+    <sql id="expertWhere">
+        <where>
+            u.is_deleted = 0
+            AND EXISTS (SELECT 1 FROM user_role x JOIN role xr ON xr.id = x.role_id
+                        WHERE x.user_id = u.id AND xr.code = #{p.expertCode})
+            <include refid="orgOf"><property name="col" value="u.org_id"/></include>
+            <if test="p.kw != null">
+                <include refid="kwLike"/>
+                AND (u.username LIKE #{pattern} OR u.real_name LIKE #{pattern})
+            </if>
+        </where>
+    </sql>
+
+    <select id="pageExperts" resultType="map">
+        SELECT u.id, u.username, u.real_name, o.name AS org_name, ep.direction,
+               (SELECT COUNT(*) FROM expert_question q
+                    WHERE q.expert_id = u.id AND q.is_deleted = 0 AND q.status = 'ANSWERED') AS answered_count,
+               (SELECT COUNT(*) FROM verification v WHERE v.expert_id = u.id) AS review_count,
+               (SELECT COUNT(*) FROM expert_question q
+                    WHERE q.expert_id = u.id AND q.is_deleted = 0 AND q.status != 'ANSWERED'
+                      AND q.status != 'CLOSED') AS processing_count,
+               (SELECT COALESCE(SUM(TIMESTAMPDIFF(MINUTE, q.created_at, r.created_at)), 0)
+                  FROM expert_question q
+                  JOIN expert_reply r ON r.id = (SELECT MIN(x.id) FROM expert_reply x
+                                                  WHERE x.question_id = q.id AND x.reply_type = 'REPLY')
+                 WHERE q.expert_id = u.id AND q.is_deleted = 0 AND q.status = 'ANSWERED'
+                   AND r.created_at <![CDATA[>=]]> q.created_at) AS answer_minutes,
+               (SELECT COALESCE(SUM(TIMESTAMPDIFF(MINUTE, t.created_at, v.created_at)), 0)
+                  FROM verification v
+                  JOIN identify_task t ON v.target_type = 'IDENTIFY' AND t.id = v.target_id
+                 WHERE v.expert_id = u.id AND v.created_at <![CDATA[>=]]> t.created_at)
+               +
+               (SELECT COALESCE(SUM(TIMESTAMPDIFF(MINUTE, t.created_at, v.created_at)), 0)
+                  FROM verification v
+                  JOIN observation t ON v.target_type = 'OBSERVATION' AND t.id = v.target_id
+                 WHERE v.expert_id = u.id AND v.created_at <![CDATA[>=]]> t.created_at) AS review_minutes
+        FROM user u
+        LEFT JOIN organization o ON o.id = u.org_id
+        LEFT JOIN expert_profile ep ON ep.user_id = u.id AND ep.is_deleted = 0
+        <include refid="expertWhere"/>
+        ORDER BY answered_count DESC, review_count DESC, u.id
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="countExperts" resultType="long">
+        SELECT COUNT(*)
+        FROM user u
+        <include refid="expertWhere"/>
+    </select>
+
+    <!-- ============================== 任务工作量 ============================== -->
+
+    <sql id="taskWhere">
+        <where>
+            t.is_deleted = 0
+            <include refid="orgOf"><property name="col" value="a.org_id"/></include>
+            <if test="p.kw != null">
+                <include refid="kwLike"/>
+                AND (t.task_no LIKE #{pattern} OR t.goal LIKE #{pattern})
+            </if>
+            <if test="p.status != null">AND t.status = #{p.status}</if>
+            <if test="p.areaId != null">AND t.area_id = #{p.areaId}</if>
+        </where>
+    </sql>
+
+    <select id="pageTasks" resultType="map">
+        SELECT t.id, t.task_no, t.goal, t.status, t.exec_type, t.created_at,
+               o.name AS org_name, a.name AS area_name,
+               leader.real_name AS leader_name, executor.real_name AS executor_name,
+               s.name AS species_name,
+               (SELECT COUNT(*) FROM task_point x WHERE x.task_id = t.id AND x.is_deleted = 0) AS point_count,
+               (SELECT COUNT(*) FROM point_visit x WHERE x.task_id = t.id AND x.arrived = 1) AS visit_count,
+               (SELECT COUNT(*) FROM observation x WHERE x.task_id = t.id AND x.is_deleted = 0) AS result_count,
+               (SELECT COUNT(*) FROM acceptance x WHERE x.task_id = t.id AND x.conclusion = 'PASS') AS pass_count,
+               (SELECT COUNT(*) FROM acceptance x WHERE x.task_id = t.id AND x.conclusion = 'RETURN') AS return_count
+        FROM field_task t
+        JOIN work_area a ON a.id = t.area_id
+        LEFT JOIN organization o ON o.id = a.org_id
+        LEFT JOIN user leader ON leader.id = t.leader_id
+        LEFT JOIN user executor ON executor.id = t.executor_id
+        LEFT JOIN species s ON s.id = t.target_species_id
+        <include refid="taskWhere"/>
+        ORDER BY t.id DESC
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="countTasks" resultType="long">
+        SELECT COUNT(*)
+        FROM field_task t
+        JOIN work_area a ON a.id = t.area_id
+        <include refid="taskWhere"/>
+    </select>
+
+    <!-- ============================== 作业区统计 ============================== -->
+
+    <sql id="areaWhere">
+        <where>
+            a.is_deleted = 0
+            <include refid="orgOf"><property name="col" value="a.org_id"/></include>
+            <if test="p.kw != null">
+                <include refid="kwLike"/>
+                AND (a.name LIKE #{pattern} OR a.area_no LIKE #{pattern})
+            </if>
+            <if test="p.region != null">AND a.region = #{p.region}</if>
+        </where>
+    </sql>
+
+    <select id="pageAreas" resultType="map">
+        SELECT a.id, a.area_no, a.name, a.region, a.boundary_type, a.boundary, a.status,
+               o.name AS org_name,
+               (SELECT COUNT(*) FROM area_zone z WHERE z.area_id = a.id AND z.is_deleted = 0) AS zone_count,
+               (SELECT COUNT(*) FROM field_task x WHERE x.area_id = a.id AND x.is_deleted = 0) AS task_count,
+               (SELECT COUNT(*) FROM observation x WHERE x.work_area_id = a.id AND x.is_deleted = 0) AS observation_count,
+               (SELECT COUNT(*) FROM species_sample x WHERE x.work_area_id = a.id AND x.is_deleted = 0) AS sample_count
+        FROM work_area a
+        LEFT JOIN organization o ON o.id = a.org_id
+        <include refid="areaWhere"/>
+        ORDER BY observation_count DESC, a.id
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="countAreas" resultType="long">
+        SELECT COUNT(*)
+        FROM work_area a
+        <include refid="areaWhere"/>
+    </select>
+
+    <!-- ============================== 导出明细 ============================== -->
+
+    <!-- 观察记录导出不含经纬度，避免精确位置随统计文件外流 -->
+    <select id="exportObservations" resultType="map">
+        SELECT o.id, o.observe_no, s.name AS species_name, o.tentative_name, o.status,
+               o.quantity, o.observe_date, a.name AS area_name, u.real_name AS user_name,
+               o.location_source, o.public_scope, o.created_at
+        FROM observation o
+        LEFT JOIN species s ON s.id = o.species_id
+        LEFT JOIN work_area a ON a.id = o.work_area_id
+        LEFT JOIN user u ON u.id = o.user_id
+        <where>
+            o.is_deleted = 0
+            <include refid="orgOf"><property name="col" value="o.org_id"/></include>
+            <if test="p.kw != null">
+                <include refid="kwLike"/>
+                AND (o.observe_no LIKE #{pattern} OR o.tentative_name LIKE #{pattern})
+            </if>
+            <if test="p.status != null">AND o.status = #{p.status}</if>
+            <if test="p.areaId != null">AND o.work_area_id = #{p.areaId}</if>
+        </where>
+        ORDER BY o.id DESC
+    </select>
+
+    <select id="exportSamples" resultType="map">
+        SELECT ss.id, ss.sample_no, s.name AS species_name, ss.media_type, a.name AS area_name,
+               u.real_name AS creator_name, ss.source, ss.review_status, ss.created_at
+        FROM species_sample ss
+        LEFT JOIN species s ON s.id = ss.species_id
+        LEFT JOIN work_area a ON a.id = ss.work_area_id
+        LEFT JOIN user u ON u.id = ss.creator_id
+        <where>
+            ss.is_deleted = 0
+            <include refid="orgOf"><property name="col" value="ss.org_id"/></include>
+            <if test="p.kw != null">
+                <include refid="kwLike"/>
+                AND (ss.sample_no LIKE #{pattern} OR s.name LIKE #{pattern})
+            </if>
+            <if test="p.mediaType != null">AND ss.media_type = #{p.mediaType}</if>
+        </where>
+        ORDER BY ss.id DESC
+    </select>
+
+    <select id="exportSpecies" resultType="map">
+        SELECT s.id, s.species_no, s.name, s.scientific_name, s.category, s.status, s.protection_level,
+               (SELECT COUNT(*) FROM observation x
+                    WHERE x.species_id = s.id AND x.is_deleted = 0
+                    <include refid="orgOf"><property name="col" value="x.org_id"/></include>) AS observation_count,
+               (SELECT COUNT(*) FROM species_sample x
+                    WHERE x.species_id = s.id AND x.is_deleted = 0 AND x.media_type = 'IMAGE'
+                    <include refid="orgOf"><property name="col" value="x.org_id"/></include>) AS image_count,
+               (SELECT COUNT(*) FROM species_sample x
+                    WHERE x.species_id = s.id AND x.is_deleted = 0 AND x.media_type = 'AUDIO'
+                    <include refid="orgOf"><property name="col" value="x.org_id"/></include>) AS audio_count
+        FROM species s
+        <where>
+            s.is_deleted = 0
+            <if test="p.kw != null">
+                <include refid="kwLike"/>
+                AND (s.name LIKE #{pattern} OR s.scientific_name LIKE #{pattern} OR s.species_no LIKE #{pattern})
+            </if>
+            <if test="p.category != null">AND s.category = #{p.category}</if>
+        </where>
+        ORDER BY s.id
+    </select>
+
+</mapper>

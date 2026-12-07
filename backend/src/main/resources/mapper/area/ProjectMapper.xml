@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.area.mapper.ProjectMapper">
+
+    <insert id="insert" parameterType="com.senzhi.area.entity.Project"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO project (project_no, org_id, name, leader_id, description,
+                             start_date, end_date, status)
+        VALUES (#{projectNo}, #{orgId}, #{name}, #{leaderId}, #{description},
+                #{startDate}, #{endDate}, #{status})
+    </insert>
+
+    <update id="update" parameterType="com.senzhi.area.entity.Project">
+        UPDATE project
+        SET org_id = #{orgId}, name = #{name}, leader_id = #{leaderId}, description = #{description},
+            start_date = #{startDate}, end_date = #{endDate}, status = #{status}
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <select id="selectById" resultType="com.senzhi.area.entity.Project">
+        SELECT * FROM project WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <sql id="pageWhere">
+        FROM project t
+        LEFT JOIN organization o ON o.id = t.org_id
+        WHERE t.is_deleted = 0
+        <if test="p.kw != null">
+            AND (t.name LIKE CONCAT('%', #{p.kw}, '%')
+                 OR t.project_no LIKE CONCAT('%', #{p.kw}, '%'))
+        </if>
+        <if test="p.orgId != null">AND t.org_id = #{p.orgId}</if>
+        <if test="p.status != null">AND t.status = #{p.status}</if>
+        <include refid="com.senzhi.common.mapper.BaseSql.scope"/>
+    </sql>
+
+    <!-- 一对多关联用子查询计数：成员数、任务数 -->
+    <select id="page" resultType="map">
+        SELECT t.id, t.project_no, t.org_id, t.name, t.leader_id, t.description,
+               t.start_date, t.end_date, t.status, t.created_at,
+               o.name AS org_name, u.real_name AS leader_name,
+               (SELECT COUNT(*) FROM project_member pm WHERE pm.project_id = t.id) AS member_count,
+               (SELECT COUNT(*) FROM field_task f WHERE f.project_id = t.id AND f.is_deleted = 0) AS task_count
+        <include refid="pageWhere"/>
+        LEFT JOIN user u ON u.id = t.leader_id
+        ORDER BY t.id DESC
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*)
+        <include refid="pageWhere"/>
+    </select>
+
+    <select id="selectOptions" resultType="map">
+        SELECT t.id, t.name, t.org_id, t.status, o.name AS org_name, u.real_name AS leader_name
+        FROM project t
+        LEFT JOIN organization o ON o.id = t.org_id
+        LEFT JOIN user u ON u.id = t.leader_id
+        WHERE t.is_deleted = 0
+        <if test="p.status != null">AND t.status = #{p.status}</if>
+        <if test="p.kw != null">AND t.name LIKE CONCAT('%', #{p.kw}, '%')</if>
+        <if test="p.orgId != null">AND t.org_id = #{p.orgId}</if>
+        <if test="p.hidden != null">AND 1 = 0</if>
+        ORDER BY t.id DESC
+    </select>
+
+    <update id="logicDelete">
+        UPDATE project SET is_deleted = 1 WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <delete id="deleteMembers">
+        DELETE FROM project_member WHERE project_id = #{projectId}
+    </delete>
+
+    <insert id="insertMember">
+        INSERT INTO project_member (project_id, user_id) VALUES (#{projectId}, #{userId})
+    </insert>
+
+    <!-- 多对多关联：项目—项目成员—用户 -->
+    <select id="members" resultType="map">
+        SELECT pm.project_id, u.id AS user_id, u.username, u.real_name, u.org_id, u.status AS user_status,
+               GROUP_CONCAT(DISTINCT r.code ORDER BY r.id) AS role_codes
+        FROM project_member pm
+        JOIN user u ON u.id = pm.user_id AND u.is_deleted = 0
+        LEFT JOIN user_role ur ON ur.user_id = u.id
+        LEFT JOIN role r ON r.id = ur.role_id AND r.is_deleted = 0
+        WHERE pm.project_id = #{projectId}
+        GROUP BY pm.project_id, u.id
+        ORDER BY u.id
+    </select>
+
+    <select id="countTasks" resultType="long">
+        SELECT COUNT(*) FROM field_task WHERE project_id = #{projectId} AND is_deleted = 0
+    </select>
+
+    <select id="countLeadingInOrg" resultType="long">
+        SELECT COUNT(*) FROM project WHERE org_id = #{orgId} AND leader_id = #{userId} AND is_deleted = 0
+    </select>
+
+    <delete id="deleteMemberOfOrg">
+        DELETE pm FROM project_member pm
+        JOIN project p ON p.id = pm.project_id
+        WHERE p.org_id = #{orgId} AND pm.user_id = #{userId}
+    </delete>
+
+</mapper>

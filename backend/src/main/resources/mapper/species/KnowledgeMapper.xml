@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.species.mapper.KnowledgeMapper">
+
+    <!-- 知识实体 -->
+    <insert id="insertEntity" useGeneratedKeys="true" keyProperty="e.id">
+        INSERT INTO knowledge_entity (entity_type, name, summary, source)
+        VALUES (#{e.entityType}, #{e.name}, #{e.summary}, #{e.source})
+    </insert>
+
+    <update id="updateEntity">
+        UPDATE knowledge_entity
+        SET entity_type = #{e.entityType}, name = #{e.name}, summary = #{e.summary},
+            source = #{e.source}
+        WHERE id = #{e.id} AND is_deleted = 0
+    </update>
+
+    <select id="selectEntity" resultType="map">
+        SELECT * FROM knowledge_entity WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <sql id="entityWhere">
+        FROM knowledge_entity
+        WHERE is_deleted = 0
+        <include refid="com.senzhi.common.mapper.BaseSql.kw">
+            <property name="col" value="name"/>
+        </include>
+        <if test="p.entityType != null">AND entity_type = #{p.entityType}</if>
+    </sql>
+
+    <select id="pageEntities" resultType="map">
+        SELECT * <include refid="entityWhere"/> ORDER BY id DESC LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="countEntities" resultType="long">
+        SELECT COUNT(*) <include refid="entityWhere"/>
+    </select>
+
+    <select id="countEntityRelations" resultType="int">
+        SELECT COUNT(*) FROM knowledge_relation
+        WHERE is_deleted = 0 AND ((subject_type = 'ENTITY' AND subject_id = #{id})
+                                  OR (object_type = 'ENTITY' AND object_id = #{id}))
+    </select>
+
+    <update id="logicDeleteEntity">
+        UPDATE knowledge_entity SET is_deleted = 1 WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <!-- 知识关系三元组：主体-关系-客体，实体编号均可回溯到物种或知识实体 -->
+    <insert id="insertRelation" useGeneratedKeys="true" keyProperty="r.id">
+        INSERT INTO knowledge_relation
+            (subject_type, subject_id, relation_type, object_type, object_id, source, status)
+        VALUES (#{r.subjectType}, #{r.subjectId}, #{r.relationType}, #{r.objectType},
+                #{r.objectId}, #{r.source}, #{r.status})
+    </insert>
+
+    <update id="updateRelation">
+        UPDATE knowledge_relation
+        SET subject_type = #{r.subjectType}, subject_id = #{r.subjectId},
+            relation_type = #{r.relationType}, object_type = #{r.objectType},
+            object_id = #{r.objectId}, source = #{r.source}, status = #{r.status}
+        WHERE id = #{r.id} AND is_deleted = 0
+    </update>
+
+    <select id="selectRelation" resultType="map">
+        SELECT * FROM knowledge_relation WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <sql id="subjectObject">
+        LEFT JOIN species ss ON r.subject_type = 'SPECIES' AND ss.id = r.subject_id AND ss.is_deleted = 0
+        LEFT JOIN knowledge_entity se ON r.subject_type = 'ENTITY' AND se.id = r.subject_id AND se.is_deleted = 0
+        LEFT JOIN species os ON r.object_type = 'SPECIES' AND os.id = r.object_id AND os.is_deleted = 0
+        LEFT JOIN knowledge_entity oe ON r.object_type = 'ENTITY' AND oe.id = r.object_id AND oe.is_deleted = 0
+    </sql>
+
+    <sql id="relationWhere">
+        FROM knowledge_relation r
+        <include refid="subjectObject"/>
+        WHERE r.is_deleted = 0
+        <include refid="com.senzhi.common.mapper.BaseSql.kw">
+            <property name="col" value="r.relation_type"/>
+        </include>
+        <if test="p.subjectId != null">AND r.subject_id = #{p.subjectId} AND r.subject_type = 'SPECIES'</if>
+        <if test="p.relationType != null">AND r.relation_type = #{p.relationType}</if>
+        <if test="p.status != null">AND r.status = #{p.status}</if>
+    </sql>
+
+    <select id="pageRelations" resultType="map">
+        SELECT r.id, r.subject_type, r.subject_id, r.relation_type, r.object_type, r.object_id,
+               r.source, r.status,
+               COALESCE(ss.name, se.name) AS subject_name,
+               COALESCE(os.name, oe.name) AS object_name, oe.entity_type AS object_entity_type
+        <include refid="relationWhere"/>
+        ORDER BY r.id DESC
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="countRelations" resultType="long">
+        SELECT COUNT(*) <include refid="relationWhere"/>
+    </select>
+
+    <update id="logicDeleteRelation">
+        UPDATE knowledge_relation SET is_deleted = 1 WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <select id="relationsOfSpecies" resultType="map">
+        SELECT r.id, r.subject_type, r.subject_id, r.relation_type, r.object_type, r.object_id, r.source,
+               COALESCE(ss.name, se.name) AS subject_name, ss.species_no AS subject_species_no,
+               COALESCE(os.name, oe.name) AS object_name, os.species_no AS object_species_no,
+               oe.entity_type AS object_entity_type, se.entity_type AS subject_entity_type,
+               se.summary AS subject_summary, oe.summary AS object_summary
+        FROM knowledge_relation r
+        <include refid="subjectObject"/>
+        WHERE r.is_deleted = 0 AND r.status = 'PUBLISHED'
+          AND ((r.subject_type = 'SPECIES' AND r.subject_id = #{speciesId})
+               OR (r.object_type = 'SPECIES' AND r.object_id = #{speciesId}))
+    </select>
+
+    <select id="relationsOfEntity" resultType="map">
+        SELECT r.id, r.subject_type, r.subject_id, r.relation_type, r.object_type, r.object_id,
+               COALESCE(ss.name, se.name) AS subject_name, ss.species_no AS subject_species_no,
+               COALESCE(os.name, oe.name) AS object_name, os.species_no AS object_species_no,
+               oe.entity_type AS object_entity_type, se.entity_type AS subject_entity_type
+        FROM knowledge_relation r
+        <include refid="subjectObject"/>
+        WHERE r.is_deleted = 0 AND r.status = 'PUBLISHED'
+          AND ((r.subject_type = 'ENTITY' AND r.subject_id = #{entityId})
+               OR (r.object_type = 'ENTITY' AND r.object_id = #{entityId}))
+    </select>
+
+    <!-- 物种详情页展示的公开观察记录：仅已审核通过且对外公开，不含精确位置 -->
+    <select id="publicObservations" resultType="map">
+        SELECT o.id, o.observe_no, o.observe_date, o.habitat, o.quantity, o.behavior,
+               o.description, u.real_name AS observer_name, w.region AS area_region
+        FROM observation o
+        JOIN user u ON u.id = o.user_id
+        LEFT JOIN work_area w ON w.id = o.work_area_id
+        WHERE o.is_deleted = 0 AND o.species_id = #{speciesId}
+          AND o.status = 'APPROVED' AND o.public_scope &lt;&gt; 'PRIVATE'
+        ORDER BY o.observe_date DESC, o.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="countPublicObservations" resultType="long">
+        SELECT COUNT(*)
+        FROM observation
+        WHERE is_deleted = 0 AND species_id = #{speciesId}
+          AND status = 'APPROVED' AND public_scope &lt;&gt; 'PRIVATE'
+    </select>
+
+    <!-- 收藏：用户与物种组合唯一 -->
+    <insert id="insertFavorite">
+        INSERT IGNORE INTO favorite (user_id, species_id) VALUES (#{userId}, #{speciesId})
+    </insert>
+
+    <delete id="deleteFavorite">
+        DELETE FROM favorite WHERE user_id = #{userId} AND species_id = #{speciesId}
+    </delete>
+
+    <delete id="deleteFavorites">
+        DELETE FROM favorite WHERE user_id = #{userId} AND species_id IN
+        <foreach collection="speciesIds" item="i" open="(" separator="," close=")">#{i}</foreach>
+    </delete>
+
+    <!-- 物种资料修改建议：专家提交，管理员审核后更新公开资料 -->
+    <insert id="insertChange">
+        INSERT INTO species_change (species_id, proposer_id, field_name, old_value, new_value, reason)
+        VALUES (#{c.speciesId}, #{c.proposerId}, #{c.fieldName}, #{c.oldValue},
+                #{c.newValue}, #{c.reason})
+    </insert>
+
+    <sql id="changeWhere">
+        FROM species_change c
+        JOIN species s ON s.id = c.species_id
+        JOIN user u ON u.id = c.proposer_id
+        WHERE c.is_deleted = 0
+        <if test="p.status != null">AND c.status = #{p.status}</if>
+        <if test="p.speciesId != null">AND c.species_id = #{p.speciesId}</if>
+        <if test="p.proposerId != null">AND c.proposer_id = #{p.proposerId}</if>
+    </sql>
+
+    <select id="pageChanges" resultType="map">
+        SELECT c.*, s.name AS species_name, u.real_name AS proposer_name
+        <include refid="changeWhere"/>
+        ORDER BY c.id DESC
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="countChanges" resultType="long">
+        SELECT COUNT(*) <include refid="changeWhere"/>
+    </select>
+
+    <select id="selectChange" resultType="map">
+        SELECT * FROM species_change WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <update id="updateChangeStatus">
+        UPDATE species_change
+        SET status = #{status}, review_opinion = #{opinion}, reviewer_id = #{reviewerId},
+            reviewed_at = NOW()
+        WHERE id = #{id} AND status = 'PENDING'
+    </update>
+
+</mapper>

@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.expert.mapper.ChatMapper">
+
+    <sql id="sessionWhere">
+        FROM chat_session s
+        WHERE s.is_deleted = 0 AND s.user_id = #{p.userId}
+        <include refid="com.senzhi.common.mapper.BaseSql.kw">
+            <property name="col" value="s.title"/>
+        </include>
+    </sql>
+
+    <!-- 会话列表：按最近一条消息时间倒序，方便用户接着上次的提问 -->
+    <select id="sessionPage" resultType="map">
+        SELECT s.id, s.title, s.created_at,
+               (SELECT MAX(m.created_at) FROM chat_message m WHERE m.session_id = s.id) AS last_time,
+               (SELECT COUNT(*) FROM chat_message m WHERE m.session_id = s.id) AS message_count
+        <include refid="sessionWhere"/>
+        ORDER BY last_time DESC, s.id DESC
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="sessionCount" resultType="long">
+        SELECT COUNT(*) <include refid="sessionWhere"/>
+    </select>
+
+    <select id="selectSession" resultType="com.senzhi.expert.entity.ChatSession">
+        SELECT * FROM chat_session WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <insert id="insertSession" useGeneratedKeys="true" keyProperty="id"
+            parameterType="com.senzhi.expert.entity.ChatSession">
+        INSERT INTO chat_session (user_id, title) VALUES (#{userId}, #{title})
+    </insert>
+
+    <update id="logicDeleteSession">
+        UPDATE chat_session SET is_deleted = 1 WHERE id = #{id} AND user_id = #{userId} AND is_deleted = 0
+    </update>
+
+    <insert id="insertMessage" useGeneratedKeys="true" keyProperty="id"
+            parameterType="com.senzhi.expert.entity.ChatMessage">
+        INSERT INTO chat_message (session_id, role, content, answer_mode)
+        VALUES (#{sessionId}, #{role}, #{content}, #{answerMode})
+    </insert>
+
+    <select id="messagesOf" resultType="map">
+        SELECT id, role, content, answer_mode, created_at
+        FROM chat_message WHERE session_id = #{sessionId}
+        ORDER BY id
+    </select>
+
+    <select id="selectMessage" resultType="map">
+        SELECT m.*, s.user_id AS session_user_id
+        FROM chat_message m JOIN chat_session s ON s.id = m.session_id
+        WHERE m.id = #{id}
+    </select>
+
+    <select id="referencesOf" resultType="map">
+        SELECT r.message_id, r.target_type, r.target_id, r.note,
+               CASE r.target_type WHEN 'SPECIES' THEN s.name ELSE e.name END AS name,
+               CASE r.target_type WHEN 'SPECIES' THEN s.id ELSE e.id END AS exists_id,
+               s.species_no, e.entity_type, e.summary
+        FROM answer_reference r
+        LEFT JOIN species s ON r.target_type = 'SPECIES' AND s.is_deleted = 0
+        LEFT JOIN knowledge_entity e ON r.target_type = 'ENTITY' AND e.is_deleted = 0
+        WHERE r.message_id IN
+        <foreach collection="messageIds" item="i" open="(" separator="," close=")">#{i}</foreach>
+        ORDER BY r.id
+    </select>
+
+    <!-- 同一消息对同一目标只保留一条引用 -->
+    <insert id="insertReference" parameterType="com.senzhi.expert.entity.AnswerReference">
+        INSERT IGNORE INTO answer_reference (message_id, target_type, target_id, note)
+        VALUES (#{r.messageId}, #{r.targetType}, #{r.targetId}, #{r.note})
+    </insert>
+
+</mapper>

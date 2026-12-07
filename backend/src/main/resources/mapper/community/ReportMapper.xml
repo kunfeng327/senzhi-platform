@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.community.mapper.ReportMapper">
+
+    <sql id="cols">
+        r.id, r.target_type, r.target_id, r.reporter_id, r.reason, r.status,
+        r.handle_opinion, r.handler_id, r.handled_at, r.created_at
+    </sql>
+
+    <select id="selectById" resultType="com.senzhi.community.entity.Report">
+        SELECT <include refid="cols"/> FROM report r WHERE r.id = #{id}
+    </select>
+
+    <insert id="insert" parameterType="com.senzhi.community.entity.Report"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO report (target_type, target_id, reporter_id, reason, status)
+        VALUES (#{targetType}, #{targetId}, #{reporterId}, #{reason}, 'PENDING')
+    </insert>
+
+    <select id="countPendingOf" resultType="long">
+        SELECT COUNT(*) FROM report
+        WHERE reporter_id = #{reporterId} AND target_type = #{targetType}
+          AND target_id = #{targetId} AND status = 'PENDING'
+    </select>
+
+    <update id="markHandled">
+        UPDATE report
+        SET status = 'HANDLED', handle_opinion = #{p.opinion}, handler_id = #{p.handlerId},
+            handled_at = #{p.handledAt}
+        WHERE id = #{p.id} AND status = 'PENDING'
+    </update>
+
+    <!-- 被举报内容摘要：帖子取标题，评论取内容前 80 字；内容已删除时摘要为空 -->
+    <sql id="pageWhere">
+        FROM report r
+        JOIN user u ON u.id = r.reporter_id
+        LEFT JOIN post t ON r.target_type = 'POST' AND t.id = r.target_id
+        LEFT JOIN comment c ON r.target_type = 'COMMENT' AND c.id = r.target_id
+        LEFT JOIN user cu ON cu.id = c.user_id
+        WHERE 1 = 1
+        <if test="p.status != null and p.status != 'ALL'">AND r.status = #{p.status}</if>
+        <if test="p.targetType != null">AND r.target_type = #{p.targetType}</if>
+        <if test="p.kw != null">
+            AND (r.reason LIKE CONCAT('%', #{p.kw}, '%')
+                 OR t.title LIKE CONCAT('%', #{p.kw}, '%')
+                 OR c.content LIKE CONCAT('%', #{p.kw}, '%'))
+        </if>
+    </sql>
+
+    <select id="page" resultType="map">
+        SELECT r.id, r.target_type, r.target_id, r.reporter_id, r.reason, r.status,
+               r.handle_opinion, r.handler_id, r.handled_at, r.created_at,
+               u.real_name AS reporter_name, u.username AS reporter_username,
+               t.title AS post_title, t.status AS post_status, t.is_deleted AS post_deleted,
+               c.content AS comment_content, c.status AS comment_status, c.is_deleted AS comment_deleted,
+               cu.real_name AS comment_user_name
+        <include refid="pageWhere"/>
+        ORDER BY r.status = 'PENDING' DESC, r.id
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*) <include refid="pageWhere"/>
+    </select>
+
+    <delete id="deleteHandled">
+        DELETE FROM report WHERE id = #{id} AND status = 'HANDLED'
+    </delete>
+
+</mapper>

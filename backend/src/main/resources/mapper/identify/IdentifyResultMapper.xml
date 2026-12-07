@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.identify.mapper.IdentifyResultMapper">
+
+    <insert id="insert" parameterType="com.senzhi.identify.entity.IdentifyResult"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO identify_result (task_id, rank_no, species_id, individual_no, target_count,
+                                     boxes, score, label, result_source)
+        VALUES (#{taskId}, #{rankNo}, #{speciesId}, #{individualNo}, #{targetCount},
+                #{boxes}, #{score}, #{label}, #{resultSource})
+    </insert>
+
+    <select id="selectById" resultType="com.senzhi.identify.entity.IdentifyResult">
+        SELECT * FROM identify_result WHERE id = #{id}
+    </select>
+
+    <!-- 一对多：任务的候选结果，关联图鉴编号、名称与学名 -->
+    <select id="selectByTask" resultType="map">
+        SELECT r.*, sp.name AS species_name, sp.scientific_name, sp.species_no, sp.category AS species_category
+        FROM identify_result r
+        LEFT JOIN species sp ON sp.id = r.species_id
+        WHERE r.task_id = #{taskId}
+        ORDER BY r.rank_no
+    </select>
+
+</mapper>

@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.expert.mapper.ExpertQuestionMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id"
+            parameterType="com.senzhi.expert.entity.ExpertQuestion">
+        INSERT INTO expert_question (question_no, user_id, expert_id, direction, title, background,
+                                     species_id, observation_id, status, is_public, chat_message_id)
+        VALUES (#{questionNo}, #{userId}, #{expertId}, #{direction}, #{title}, #{background},
+                #{speciesId}, #{observationId}, 'WAIT_ASSIGN', #{isPublic}, #{chatMessageId})
+    </insert>
+
+    <select id="selectById" resultType="map">
+        SELECT q.*, u.username AS username, u.real_name AS user_name,
+               e.real_name AS expert_name, s.name AS species_name
+        FROM expert_question q
+        LEFT JOIN user u ON u.id = q.user_id
+        LEFT JOIN user e ON e.id = q.expert_id
+        LEFT JOIN species s ON s.id = q.species_id
+        WHERE q.id = #{id} AND q.is_deleted = 0
+    </select>
+
+    <!-- 查询范围由 Service 根据登录身份写入 p.userId / p.expertId / p.publicOnly，不接收前端指定 -->
+    <sql id="questionWhere">
+        FROM expert_question q
+        LEFT JOIN user u ON u.id = q.user_id
+        LEFT JOIN user e ON e.id = q.expert_id
+        LEFT JOIN species s ON s.id = q.species_id
+        WHERE q.is_deleted = 0
+        <include refid="com.senzhi.common.mapper.BaseSql.kw">
+            <property name="col" value="q.title"/>
+        </include>
+        <if test="p.userId != null">AND q.user_id = #{p.userId}</if>
+        <if test="p.expertId != null">AND q.expert_id = #{p.expertId}</if>
+        <if test="p.status != null">AND q.status = #{p.status}</if>
+        <if test="p.statuses != null and p.statuses.size() > 0">
+            AND q.status IN
+            <foreach collection="p.statuses" item="x" open="(" separator="," close=")">#{x}</foreach>
+        </if>
+        <if test="p.direction != null">AND q.direction = #{p.direction}</if>
+        <if test="p.publicOnly != null">AND q.is_public = 1</if>
+    </sql>
+
+    <select id="page" resultType="map">
+        SELECT q.*, u.real_name AS user_name, e.real_name AS expert_name, s.name AS species_name,
+               (SELECT COUNT(*) FROM expert_reply r WHERE r.question_id = q.id) AS reply_count
+        <include refid="questionWhere"/>
+        ORDER BY q.id DESC
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*) <include refid="questionWhere"/>
+    </select>
+
+    <update id="updateContent" parameterType="com.senzhi.expert.entity.ExpertQuestion">
+        UPDATE expert_question
+        SET title = #{title}, background = #{background}, direction = #{direction},
+            species_id = #{speciesId}, observation_id = #{observationId}
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <update id="logicDelete">
+        UPDATE expert_question SET is_deleted = 1 WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <update id="updateStatus">
+        UPDATE expert_question SET status = #{to}
+        WHERE id = #{id} AND status = #{from} AND is_deleted = 0
+    </update>
+
+    <update id="assign">
+        UPDATE expert_question
+        SET expert_id = #{expertId}, status = 'WAIT_ACCEPT',
+            direction = COALESCE(direction, #{direction})
+        WHERE id = #{id} AND status = 'WAIT_ASSIGN' AND is_deleted = 0
+    </update>
+
+    <!-- 专家拒收：清空受理专家，回到待分配 -->
+    <update id="rejectBack">
+        UPDATE expert_question SET expert_id = NULL, status = 'WAIT_ASSIGN'
+        WHERE id = #{id} AND status = 'WAIT_ACCEPT' AND is_deleted = 0
+    </update>
+
+    <update id="updatePublic">
+        UPDATE expert_question SET is_public = #{isPublic}
+        WHERE id = #{id} AND status IN ('ANSWERED', 'CLOSED') AND is_deleted = 0
+    </update>
+
+    <select id="repliesOf" resultType="map">
+        SELECT r.*, u.real_name AS author_name, u.username AS author_username,
+               EXISTS(SELECT 1 FROM user_role ur JOIN role ro ON ro.id = ur.role_id
+                      WHERE ur.user_id = r.author_id AND ro.code = 'EXPERT' AND ro.is_deleted = 0) AS author_is_expert
+        FROM expert_reply r
+        JOIN user u ON u.id = r.author_id
+        WHERE r.question_id = #{questionId}
+        ORDER BY r.id
+    </select>
+
+    <insert id="insertReply" useGeneratedKeys="true" keyProperty="id"
+            parameterType="com.senzhi.expert.entity.ExpertReply">
+        INSERT INTO expert_reply (question_id, author_id, reply_type, content)
+        VALUES (#{questionId}, #{authorId}, #{replyType}, #{content})
+    </insert>
+
+    <select id="selectChatMessage" resultType="map">
+        SELECT m.id, m.content, m.answer_mode, m.created_at, s.user_id AS session_user_id
+        FROM chat_message m JOIN chat_session s ON s.id = m.session_id
+        WHERE m.id = #{id}
+    </select>
+
+    <select id="selectAdminIds" resultType="long">
+        SELECT DISTINCT ur.user_id
+        FROM user_role ur
+        JOIN role ro ON ro.id = ur.role_id AND ro.is_deleted = 0
+        JOIN user u ON u.id = ur.user_id AND u.status = 'ACTIVE' AND u.is_deleted = 0
+        WHERE ro.code IN ('SUPER_ADMIN', 'ADMIN')
+    </select>
+
+</mapper>

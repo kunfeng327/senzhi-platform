@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.species.mapper.SpeciesSampleMapper">
+
+    <sql id="cols">
+        ss.id, ss.sample_no, ss.attachment_id, ss.species_id, ss.media_type, ss.observation_id,
+        ss.work_area_id, ss.org_id, ss.creator_id, ss.collected_at, ss.source, ss.review_status,
+        ss.description, ss.created_at, ss.is_deleted
+    </sql>
+
+    <insert id="insert" parameterType="com.senzhi.species.entity.SpeciesSample"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO species_sample (sample_no, attachment_id, species_id, media_type,
+                                    observation_id, work_area_id, org_id, creator_id, collected_at,
+                                    source, review_status, description)
+        VALUES (#{sampleNo}, #{attachmentId}, #{speciesId}, #{mediaType},
+                #{observationId}, #{workAreaId}, #{orgId}, #{creatorId}, #{collectedAt},
+                #{source}, #{reviewStatus}, #{description})
+    </insert>
+
+    <update id="update" parameterType="com.senzhi.species.entity.SpeciesSample">
+        UPDATE species_sample
+        SET species_id = #{speciesId}, media_type = #{mediaType}, review_status = #{reviewStatus},
+            description = #{description}, collected_at = #{collectedAt}
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <select id="selectById" resultType="com.senzhi.species.entity.SpeciesSample">
+        SELECT <include refid="cols"/> FROM species_sample ss
+        WHERE ss.id = #{id} AND ss.is_deleted = 0
+    </select>
+
+    <select id="selectByAttachment" resultType="com.senzhi.species.entity.SpeciesSample">
+        SELECT <include refid="cols"/> FROM species_sample ss
+        WHERE ss.attachment_id = #{attachmentId} AND ss.is_deleted = 0
+    </select>
+
+    <select id="selectByObservation" resultType="com.senzhi.species.entity.SpeciesSample">
+        SELECT <include refid="cols"/> FROM species_sample ss
+        JOIN observation_attachment oa ON oa.sample_id = ss.id
+        WHERE oa.observation_id = #{observationId} AND ss.is_deleted = 0
+    </select>
+
+    <update id="logicDelete">
+        UPDATE species_sample SET is_deleted = 1 WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <sql id="pageWhere">
+        FROM species_sample ss
+        LEFT JOIN attachment a ON a.id = ss.attachment_id AND a.is_deleted = 0
+        LEFT JOIN species s ON s.id = ss.species_id AND s.is_deleted = 0
+        LEFT JOIN user u ON u.id = ss.creator_id
+        WHERE ss.is_deleted = 0
+        <include refid="com.senzhi.common.mapper.BaseSql.kw">
+            <property name="col" value="ss.sample_no"/>
+        </include>
+        <if test="p.speciesId != null">AND ss.species_id = #{p.speciesId}</if>
+        <if test="p.pending != null and p.pending == '1'">AND ss.species_id IS NULL</if>
+        <if test="p.mediaType != null">AND ss.media_type = #{p.mediaType}</if>
+        <if test="p.workAreaId != null">AND ss.work_area_id = #{p.workAreaId}</if>
+        <include refid="com.senzhi.common.mapper.BaseSql.scope"/>
+    </sql>
+
+    <select id="page" resultType="map">
+        SELECT ss.*, a.stored_name, a.original_name, a.content_type, a.size,
+               s.name AS species_name, s.species_no, u.real_name AS creator_name
+        <include refid="pageWhere"/>
+        ORDER BY ss.id DESC
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*) <include refid="pageWhere"/>
+    </select>
+
+    <select id="countObservationLinks" resultType="int">
+        SELECT COUNT(*) FROM observation_attachment WHERE sample_id = #{id}
+    </select>
+
+    <select id="statsBySpecies" resultType="map">
+        SELECT species_id, media_type, COUNT(DISTINCT id) AS cnt
+        FROM species_sample
+        WHERE is_deleted = 0
+        <if test="ids != null and ids.size() > 0">
+            AND species_id IN
+            <foreach collection="ids" item="i" open="(" separator="," close=")">#{i}</foreach>
+        </if>
+        GROUP BY species_id, media_type
+    </select>
+
+</mapper>

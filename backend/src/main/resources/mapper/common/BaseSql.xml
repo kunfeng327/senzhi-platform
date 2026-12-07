@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- 公共 SQL 片段：所有模块的 Mapper 通过 include 复用 -->
+<mapper namespace="com.senzhi.common.mapper.BaseSql">
+
+    <!-- 关键词模糊查询，使用处通过 <property name="col" value="t.title"/> 指定列 -->
+    <sql id="kw">
+        <if test="p.kw != null">
+            AND ${col} LIKE CONCAT('%', #{p.kw}, '%')
+        </if>
+    </sql>
+
+    <!--
+      数据范围（逻辑删除默认不计入）：
+      ALL  不追加条件；ORG 限定本单位；SELF 限定本人。
+      列名来自服务端代码，不接收前端参数，${} 拼接是安全的。
+    -->
+    <sql id="scope">
+        <if test="p.scope != null and p.scope.type != 'ALL'">
+            <choose>
+                <when test="p.scope.type == 'ORG'">
+                    <if test="p.scope.orgId != null">AND ${p.scope.orgColumn} = #{p.scope.orgId}</if>
+                    <if test="p.scope.orgId == null">AND 1 = 0</if>
+                </when>
+                <otherwise>AND ${p.scope.userColumn} = #{p.scope.userId}</otherwise>
+            </choose>
+        </if>
+    </sql>
+
+</mapper>

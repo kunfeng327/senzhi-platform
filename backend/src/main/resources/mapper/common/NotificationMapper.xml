@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.common.notify.NotificationMapper">
+
+    <insert id="insert" parameterType="com.senzhi.common.notify.Notification"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO notification (receiver_id, sender_id, biz_type, biz_id, content)
+        VALUES (#{receiverId}, #{senderId}, #{bizType}, #{bizId}, #{content})
+    </insert>
+
+    <sql id="where">
+        FROM notification n
+        WHERE n.is_deleted = 0 AND n.receiver_id = #{userId}
+        <if test="p.kw != null">AND n.content LIKE CONCAT('%', #{p.kw}, '%')</if>
+        <if test="p.bizType != null">AND n.biz_type = #{p.bizType}</if>
+        <if test="p.unread != null">AND n.is_read = 0</if>
+    </sql>
+
+    <select id="page" resultType="map">
+        SELECT n.* <include refid="where"/>
+        ORDER BY n.is_read ASC, n.id DESC
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*) <include refid="where"/>
+    </select>
+
+    <select id="countUnread" resultType="long">
+        SELECT COUNT(*) FROM notification
+        WHERE is_deleted = 0 AND is_read = 0 AND receiver_id = #{userId}
+    </select>
+
+    <update id="markRead">
+        UPDATE notification SET is_read = 1
+        WHERE id = #{id} AND receiver_id = #{userId} AND is_deleted = 0
+    </update>
+
+    <update id="markAllRead">
+        UPDATE notification SET is_read = 1
+        WHERE receiver_id = #{userId} AND is_deleted = 0
+    </update>
+
+    <update id="logicDelete">
+        UPDATE notification SET is_deleted = 1
+        WHERE id = #{id} AND receiver_id = #{userId}
+    </update>
+
+</mapper>

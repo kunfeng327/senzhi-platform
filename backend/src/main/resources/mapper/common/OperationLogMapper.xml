@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.common.log.OperationLogMapper">
+
+    <sql id="cols">
+        id, operator_id, operator_name, exec_identity, action, biz_type, target_id, detail,
+        result, affected_count, fail_count, ip, created_at, archived
+    </sql>
+
+    <insert id="insert" parameterType="com.senzhi.common.log.OperationLog"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO operation_log (operator_id, operator_name, exec_identity, action, biz_type,
+                                   target_id, detail, result, affected_count, fail_count, ip)
+        VALUES (#{operatorId}, #{operatorName}, #{execIdentity}, #{action}, #{bizType},
+                #{targetId}, #{detail}, #{result}, #{affectedCount}, #{failCount}, #{ip})
+    </insert>
+
+    <select id="page" resultType="map">
+        SELECT <include refid="cols"/>
+        FROM operation_log
+        WHERE archived = 0
+        <include refid="com.senzhi.common.mapper.BaseSql.kw">
+            <property name="col" value="operator_name"/>
+        </include>
+        <if test="p.action != null">AND action LIKE CONCAT('%', #{p.action}, '%')</if>
+        <if test="p.bizType != null">AND biz_type = #{p.bizType}</if>
+        <if test="p.operatorId != null">AND operator_id = #{p.operatorId}</if>
+        <if test="p.result != null">AND result = #{p.result}</if>
+        <if test="p.targetId != null">AND target_id = #{p.targetId}</if>
+        <if test="p.from != null">AND created_at &gt;= #{p.from}</if>
+        <if test="p.to != null">AND created_at &lt;= CONCAT(#{p.to}, ' 23:59:59')</if>
+        ORDER BY id DESC
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*)
+        FROM operation_log
+        WHERE archived = 0
+        <include refid="com.senzhi.common.mapper.BaseSql.kw">
+            <property name="col" value="operator_name"/>
+        </include>
+        <if test="p.action != null">AND action LIKE CONCAT('%', #{p.action}, '%')</if>
+        <if test="p.bizType != null">AND biz_type = #{p.bizType}</if>
+        <if test="p.operatorId != null">AND operator_id = #{p.operatorId}</if>
+        <if test="p.result != null">AND result = #{p.result}</if>
+        <if test="p.targetId != null">AND target_id = #{p.targetId}</if>
+        <if test="p.from != null">AND created_at &gt;= #{p.from}</if>
+        <if test="p.to != null">AND created_at &lt;= CONCAT(#{p.to}, ' 23:59:59')</if>
+    </select>
+
+    <select id="selectById" resultType="com.senzhi.common.log.OperationLog">
+        SELECT <include refid="cols"/> FROM operation_log WHERE id = #{id}
+    </select>
+
+    <update id="archive">
+        UPDATE operation_log SET archived = 1
+        WHERE id = #{id} AND archived = 0
+    </update>
+
+    <select id="recent" resultType="map">
+        SELECT <include refid="cols"/>
+        FROM operation_log
+        WHERE archived = 0 AND biz_type = #{bizType} AND target_id = #{targetId}
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

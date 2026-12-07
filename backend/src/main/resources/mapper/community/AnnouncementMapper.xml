@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.community.mapper.AnnouncementMapper">
+
+    <sql id="pageWhere">
+        FROM announcement a
+        WHERE a.is_deleted = 0
+        <if test="p.kw != null">
+            AND (a.title LIKE CONCAT('%', #{p.kw}, '%')
+                 OR a.content LIKE CONCAT('%', #{p.kw}, '%'))
+        </if>
+    </sql>
+
+    <select id="page" resultType="map">
+        SELECT a.id, a.title, a.content, a.created_by, a.published_at
+        <include refid="pageWhere"/>
+        ORDER BY a.published_at DESC, a.id DESC
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*) <include refid="pageWhere"/>
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="a.id">
+        INSERT INTO announcement (title, content, created_by, published_at)
+        VALUES (#{a.title}, #{a.content}, #{a.createdBy}, #{a.publishedAt})
+    </insert>
+
+    <update id="update">
+        UPDATE announcement
+        SET title = #{a.title}, content = #{a.content}, published_at = #{a.publishedAt}
+        WHERE id = #{a.id} AND is_deleted = 0
+    </update>
+
+    <update id="logicDelete">
+        UPDATE announcement SET is_deleted = 1 WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+</mapper>

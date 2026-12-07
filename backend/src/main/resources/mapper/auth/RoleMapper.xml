@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.auth.mapper.RoleMapper">
+
+    <select id="selectAll" resultType="com.senzhi.auth.entity.Role">
+        SELECT * FROM role WHERE is_deleted = 0 ORDER BY id
+    </select>
+
+    <select id="selectByCode" resultType="com.senzhi.auth.entity.Role">
+        SELECT * FROM role WHERE code = #{code} AND is_deleted = 0
+    </select>
+
+    <select id="selectByUserId" resultType="com.senzhi.auth.entity.Role">
+        SELECT r.* FROM user_role ur
+        JOIN role r ON r.id = ur.role_id AND r.is_deleted = 0
+        WHERE ur.user_id = #{userId}
+        ORDER BY r.id
+    </select>
+
+    <insert id="grant">
+        INSERT IGNORE INTO user_role (user_id, role_id, granted_by)
+        VALUES (#{userId}, #{roleId}, #{grantedBy})
+    </insert>
+
+    <delete id="revoke">
+        DELETE FROM user_role WHERE user_id = #{userId} AND role_id = #{roleId}
+    </delete>
+
+    <delete id="revokeAll">
+        DELETE FROM user_role WHERE user_id = #{userId}
+    </delete>
+
+    <select id="countActiveUsers" resultType="int">
+        SELECT COUNT(DISTINCT u.id)
+        FROM user u
+        JOIN user_role ur ON ur.user_id = u.id
+        JOIN role r ON r.id = ur.role_id
+        WHERE r.code = #{roleCode} AND u.status = 'ACTIVE' AND u.is_deleted = 0
+    </select>
+
+</mapper>

@@ -1,0 +1,350 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.task.mapper.TaskMapper">
+
+    <!-- 任务核验进度：已到达点位数 / 有坐标的计划点位数 -->
+    <sql id="progressCols">
+        (SELECT COUNT(DISTINCT v.point_id) FROM point_visit v
+          WHERE v.task_id = t.id AND v.arrived = 1) AS arrived_points,
+        (SELECT COUNT(*) FROM task_point p
+          WHERE p.task_id = t.id AND p.is_deleted = 0 AND p.longitude IS NOT NULL) AS planned_points,
+        (SELECT COUNT(*) FROM point_visit v WHERE v.task_id = t.id) AS visit_count,
+        (SELECT a.conclusion FROM acceptance a WHERE a.task_id = t.id
+          ORDER BY a.id DESC LIMIT 1) AS last_conclusion
+    </sql>
+
+    <!-- 列表与详情共用的关联：作业区所属单位即任务所属单位 -->
+    <sql id="taskFrom">
+        FROM field_task t
+        JOIN work_area wa ON wa.id = t.area_id AND wa.is_deleted = 0
+        LEFT JOIN area_zone z ON z.id = t.zone_id AND z.is_deleted = 0
+        LEFT JOIN project pr ON pr.id = t.project_id
+        LEFT JOIN user lu ON lu.id = t.leader_id
+        LEFT JOIN user eu ON eu.id = t.executor_id
+        LEFT JOIN user cu ON cu.id = t.created_by
+    </sql>
+
+    <sql id="taskJoins">
+        t.*, wa.org_id, wa.name AS area_name, z.name AS zone_name, pr.name AS project_name,
+        lu.real_name AS leader_name, eu.real_name AS executor_name, cu.real_name AS creator_name,
+        <include refid="progressCols"/>
+        <include refid="taskFrom"/>
+    </sql>
+
+    <sql id="pageWhere">
+        WHERE t.is_deleted = 0
+        <if test="p.kw != null">
+            AND (t.goal LIKE CONCAT('%', #{p.kw}, '%') OR t.task_no LIKE CONCAT('%', #{p.kw}, '%'))
+        </if>
+        <if test="p.status != null">AND t.status = #{p.status}</if>
+        <if test="p.priority != null">AND t.priority = #{p.priority}</if>
+        <if test="p.execType != null">AND t.exec_type = #{p.execType}</if>
+        <if test="p.areaId != null">AND t.area_id = #{p.areaId}</if>
+        <if test="p.zoneId != null">AND t.zone_id = #{p.zoneId}</if>
+        <if test="p.projectId != null">AND t.project_id = #{p.projectId}</if>
+        <if test="p.leaderId != null">AND t.leader_id = #{p.leaderId}</if>
+        <!-- scope=my：只看我参与的任务（负责人、执行人或创建人） -->
+        <if test="p.participantId != null">
+            AND (t.leader_id = #{p.participantId} OR t.executor_id = #{p.participantId}
+                 OR t.created_by = #{p.participantId})
+        </if>
+        <include refid="com.senzhi.common.mapper.BaseSql.scope"/>
+    </sql>
+
+    <select id="page" resultType="map">
+        SELECT <include refid="taskJoins"/>
+        <include refid="pageWhere"/>
+        ORDER BY t.updated_at DESC, t.id DESC
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*)
+        <include refid="taskFrom"/>
+        <include refid="pageWhere"/>
+    </select>
+
+    <!-- 详情：一对一关联名称，一对多带出计划点位（列前缀 p_） -->
+    <resultMap id="pointMap" type="com.senzhi.task.entity.TaskPoint">
+        <id column="p_id" property="id"/>
+        <result column="p_task_id" property="taskId"/>
+        <result column="p_point_type" property="pointType"/>
+        <result column="p_name" property="name"/>
+        <result column="p_seq" property="seq"/>
+        <result column="p_longitude" property="longitude"/>
+        <result column="p_latitude" property="latitude"/>
+        <result column="p_line_coords" property="lineCoords"/>
+        <result column="p_must_arrive" property="mustArrive"/>
+        <result column="p_arrive_radius" property="arriveRadius"/>
+        <result column="p_min_photos" property="minPhotos"/>
+        <result column="p_min_audios" property="minAudios"/>
+        <result column="p_note" property="note"/>
+        <result column="p_visit_count" property="visitCount"/>
+        <result column="p_arrived_count" property="arrivedCount"/>
+    </resultMap>
+
+    <resultMap id="detailMap" type="com.senzhi.task.entity.FieldTask">
+        <id column="id" property="id"/>
+        <result column="task_no" property="taskNo"/>
+        <result column="project_id" property="projectId"/>
+        <result column="area_id" property="areaId"/>
+        <result column="zone_id" property="zoneId"/>
+        <result column="exec_type" property="execType"/>
+        <result column="target_species_id" property="targetSpeciesId"/>
+        <result column="goal" property="goal"/>
+        <result column="priority" property="priority"/>
+        <result column="start_time" property="startTime"/>
+        <result column="end_time" property="endTime"/>
+        <result column="leader_id" property="leaderId"/>
+        <result column="executor_id" property="executorId"/>
+        <result column="exec_scope" property="execScope"/>
+        <result column="task_boundary" property="taskBoundary"/>
+        <result column="material_requirement" property="materialRequirement"/>
+        <result column="status" property="status"/>
+        <result column="plan_version" property="planVersion"/>
+        <result column="cancel_reason" property="cancelReason"/>
+        <result column="reject_reason" property="rejectReason"/>
+        <result column="created_by" property="createdBy"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="is_deleted" property="isDeleted"/>
+        <result column="org_id" property="orgId"/>
+        <result column="area_name" property="areaName"/>
+        <result column="zone_name" property="zoneName"/>
+        <result column="project_name" property="projectName"/>
+        <result column="leader_name" property="leaderName"/>
+        <result column="executor_name" property="executorName"/>
+        <result column="creator_name" property="creatorName"/>
+        <result column="arrived_points" property="arrivedPoints"/>
+        <result column="planned_points" property="plannedPoints"/>
+        <collection property="points" resultMap="pointMap"/>
+    </resultMap>
+
+    <select id="selectDetail" resultMap="detailMap">
+        SELECT t.*, wa.org_id, wa.name AS area_name, z.name AS zone_name, pr.name AS project_name,
+               lu.real_name AS leader_name, eu.real_name AS executor_name, cu.real_name AS creator_name,
+               <include refid="progressCols"/>,
+               p.id AS p_id, p.task_id AS p_task_id, p.point_type AS p_point_type, p.name AS p_name,
+               p.seq AS p_seq, p.longitude AS p_longitude, p.latitude AS p_latitude,
+               p.line_coords AS p_line_coords, p.must_arrive AS p_must_arrive,
+               p.arrive_radius AS p_arrive_radius, p.min_photos AS p_min_photos,
+               p.min_audios AS p_min_audios, p.note AS p_note,
+               (SELECT COUNT(*) FROM point_visit v WHERE v.point_id = p.id) AS p_visit_count,
+               (SELECT COUNT(*) FROM point_visit v WHERE v.point_id = p.id AND v.arrived = 1) AS p_arrived_count
+        <include refid="taskFrom"/>
+        LEFT JOIN task_point p ON p.task_id = t.id AND p.is_deleted = 0
+        WHERE t.id = #{id} AND t.is_deleted = 0
+        ORDER BY p.seq, p.id
+    </select>
+
+    <select id="selectById" resultType="map">
+        SELECT <include refid="taskJoins"/>
+        WHERE t.id = #{id} AND t.is_deleted = 0
+    </select>
+
+    <sql id="editableCols">
+        project_id = #{projectId, jdbcType=BIGINT},
+        area_id = #{areaId},
+        zone_id = #{zoneId, jdbcType=BIGINT},
+        exec_type = #{execType},
+        target_species_id = #{targetSpeciesId, jdbcType=BIGINT},
+        goal = #{goal},
+        priority = #{priority},
+        start_time = #{startTime, jdbcType=TIMESTAMP},
+        end_time = #{endTime, jdbcType=TIMESTAMP},
+        leader_id = #{leaderId},
+        executor_id = #{executorId, jdbcType=BIGINT},
+        exec_scope = #{execScope},
+        task_boundary = #{taskBoundary, jdbcType=VARCHAR},
+        material_requirement = #{materialRequirement, jdbcType=VARCHAR},
+        plan_version = #{planVersion}
+    </sql>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO field_task (task_no, project_id, area_id, zone_id, exec_type, target_species_id,
+                                goal, priority, start_time, end_time, leader_id, executor_id,
+                                exec_scope, task_boundary, material_requirement, status, plan_version,
+                                created_by)
+        VALUES (#{taskNo}, #{projectId}, #{areaId}, #{zoneId, jdbcType=BIGINT}, #{execType},
+                #{targetSpeciesId, jdbcType=BIGINT}, #{goal}, #{priority},
+                #{startTime, jdbcType=TIMESTAMP}, #{endTime, jdbcType=TIMESTAMP}, #{leaderId},
+                #{executorId, jdbcType=BIGINT}, #{execScope}, #{taskBoundary, jdbcType=VARCHAR},
+                #{materialRequirement, jdbcType=VARCHAR}, #{status}, #{planVersion}, #{createdBy})
+    </insert>
+
+    <update id="update" parameterType="map">
+        UPDATE field_task SET <include refid="editableCols"/>
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <update id="updateStatus">
+        UPDATE field_task
+        SET status = #{status}
+        <if test="planVersion != null">, plan_version = #{planVersion}</if>
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <update id="updateRejectReason">
+        UPDATE field_task SET reject_reason = #{reason, jdbcType=VARCHAR}
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <update id="updateCancelReason">
+        UPDATE field_task SET cancel_reason = #{reason, jdbcType=VARCHAR}
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <update id="updateExecutor">
+        UPDATE field_task SET executor_id = #{executorId, jdbcType=BIGINT}
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <update id="logicDelete">
+        UPDATE field_task SET is_deleted = 1 WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <!-- ============ 作业区、分区、项目、人员：M6 / M1 的数据，本模块只读 ============ -->
+
+    <select id="selectArea" resultType="map">
+        SELECT id, org_id, name, status, boundary_type, boundary, boundary_version,
+               center_lng, center_lat
+        FROM work_area WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <select id="selectZone" resultType="map">
+        SELECT id, area_id, name, status, boundary, boundary_version
+        FROM area_zone WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <select id="selectProject" resultType="map">
+        SELECT id, org_id, name, status FROM project WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <select id="selectUser" resultType="map">
+        SELECT id, username, real_name, org_id, status FROM user
+        WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <select id="countOrgMember" resultType="int">
+        SELECT COUNT(*)
+        FROM user u
+        WHERE u.id = #{userId} AND u.status = 'ACTIVE' AND u.is_deleted = 0
+          AND (u.org_id = #{orgId} OR EXISTS (
+                SELECT 1 FROM org_member m
+                WHERE m.user_id = u.id AND m.org_id = #{orgId} AND m.status = 'ACTIVE'))
+    </select>
+
+    <select id="countSpecies" resultType="int">
+        SELECT COUNT(*) FROM species WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <!-- ============ 计划点位 ============ -->
+
+    <select id="listPoints" resultType="map">
+        SELECT p.*,
+               (SELECT COUNT(*) FROM point_visit v WHERE v.point_id = p.id) AS visit_count,
+               (SELECT COUNT(*) FROM point_visit v WHERE v.point_id = p.id AND v.arrived = 1) AS arrived_count
+        FROM task_point p
+        WHERE p.task_id = #{taskId} AND p.is_deleted = 0
+        ORDER BY p.seq, p.id
+    </select>
+
+    <select id="selectPoint" resultType="map">
+        SELECT p.*, t.status AS task_status, t.area_id AS task_area_id, t.zone_id AS task_zone_id
+        FROM task_point p JOIN field_task t ON t.id = p.task_id
+        WHERE p.id = #{id} AND p.is_deleted = 0 AND t.is_deleted = 0
+    </select>
+
+    <select id="maxSeq" resultType="int">
+        SELECT COALESCE(MAX(seq), 0) FROM task_point WHERE task_id = #{taskId}
+    </select>
+
+    <insert id="insertPoint" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO task_point (task_id, point_type, name, seq, longitude, latitude, line_coords,
+                                must_arrive, arrive_radius, min_photos, min_audios, note)
+        VALUES (#{taskId}, #{pointType}, #{name}, #{seq}, #{longitude, jdbcType=DOUBLE},
+                #{latitude, jdbcType=DOUBLE}, #{lineCoords, jdbcType=VARCHAR}, #{mustArrive},
+                #{arriveRadius}, #{minPhotos}, #{minAudios}, #{note, jdbcType=VARCHAR})
+    </insert>
+
+    <update id="updatePoint" parameterType="map">
+        UPDATE task_point
+        SET point_type = #{pointType}, name = #{name},
+            longitude = #{longitude, jdbcType=DOUBLE}, latitude = #{latitude, jdbcType=DOUBLE},
+            line_coords = #{lineCoords, jdbcType=VARCHAR}, must_arrive = #{mustArrive},
+            arrive_radius = #{arriveRadius}, min_photos = #{minPhotos}, min_audios = #{minAudios},
+            note = #{note, jdbcType=VARCHAR}
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <update id="logicDeletePoint">
+        UPDATE task_point SET is_deleted = 1 WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <!-- ============ 到达核验记录 ============ -->
+
+    <!-- 打卡记录的展示列：带打卡人、点位名称与核验结果（NORMAL 到达 / OUT_OF_RANGE 超出范围） -->
+    <sql id="visitCols">
+        SELECT v.*, u.real_name AS user_name, p.name AS point_name, p.point_type, p.arrive_radius,
+               CASE WHEN v.arrived = 1 THEN 'NORMAL' ELSE 'OUT_OF_RANGE' END AS result
+        FROM point_visit v
+        LEFT JOIN user u ON u.id = v.user_id
+        JOIN task_point p ON p.id = v.point_id
+    </sql>
+
+    <select id="listVisits" resultType="map">
+        <include refid="visitCols"/>
+        WHERE v.task_id = #{taskId}
+        ORDER BY v.id DESC
+    </select>
+
+    <select id="selectVisit" resultType="map">
+        <include refid="visitCols"/>
+        WHERE v.id = #{id}
+    </select>
+
+    <select id="selectRecentVisit" resultType="map">
+        <include refid="visitCols"/>
+        WHERE v.task_id = #{taskId} AND v.point_id = #{pointId} AND v.user_id = #{userId}
+          AND v.created_at &gt;= #{since}
+        ORDER BY v.id DESC LIMIT 1
+    </select>
+
+    <select id="countVisits" resultType="int">
+        SELECT COUNT(*) FROM point_visit WHERE point_id = #{pointId}
+    </select>
+
+    <insert id="insertVisit" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO point_visit (task_id, point_id, user_id, longitude, latitude, accuracy_m,
+                                 located_at, location_source, distance_m, in_scope, arrived, manual_reason)
+        VALUES (#{taskId}, #{pointId}, #{userId}, #{longitude}, #{latitude}, #{accuracyM},
+                #{locatedAt, jdbcType=TIMESTAMP}, #{locationSource}, #{distanceM}, #{inScope},
+                #{arrived}, #{manualReason, jdbcType=VARCHAR})
+    </insert>
+
+    <select id="visitStats" resultType="map">
+        SELECT v.user_id, MAX(u.real_name) AS real_name,
+               COUNT(*) AS visit_count, COALESCE(SUM(v.arrived), 0) AS arrived_count,
+               MIN(v.created_at) AS first_time, MAX(v.created_at) AS last_time
+        FROM point_visit v LEFT JOIN user u ON u.id = v.user_id
+        WHERE v.task_id = #{taskId}
+        GROUP BY v.user_id
+        ORDER BY visit_count DESC, v.user_id
+    </select>
+
+    <!-- ============ 成果验收记录 ============ -->
+
+    <insert id="insertAcceptance" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO acceptance (task_id, reviewer_id, conclusion, opinion, created_at)
+        VALUES (#{taskId}, #{reviewerId}, #{conclusion}, #{opinion, jdbcType=VARCHAR}, #{createdAt})
+    </insert>
+
+    <select id="listAcceptances" resultType="map">
+        SELECT a.*, u.real_name AS reviewer_name
+        FROM acceptance a LEFT JOIN user u ON u.id = a.reviewer_id
+        WHERE a.task_id = #{taskId}
+        ORDER BY a.id DESC
+    </select>
+
+</mapper>

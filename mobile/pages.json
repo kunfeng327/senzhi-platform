@@ -1,0 +1,69 @@
+{
+  "pages": [
+    { "path": "pages/home/index", "style": { "navigationBarTitleText": "森知平台", "enablePullDownRefresh": true } },
+    { "path": "pages/home/login", "style": { "navigationBarTitleText": "登录与注册" } },
+    { "path": "pages/home/mine", "style": { "navigationBarTitleText": "我的" } },
+    { "path": "pages/home/profile", "style": { "navigationBarTitleText": "个人信息" } },
+
+    { "path": "pages/species/index", "style": { "navigationBarTitleText": "物种图鉴" } },
+    { "path": "pages/species/detail", "style": { "navigationBarTitleText": "物种详情" } },
+    { "path": "pages/species/samples", "style": { "navigationBarTitleText": "样本库" } },
+    { "path": "pages/species/favorites", "style": { "navigationBarTitleText": "我的收藏" } },
+    { "path": "pages/species/admin", "style": { "navigationBarTitleText": "知识维护" } },
+
+    { "path": "pages/identify/index", "style": { "navigationBarTitleText": "识图 · 知音" } },
+    { "path": "pages/identify/observations", "style": { "navigationBarTitleText": "观察记录" } },
+    { "path": "pages/identify/observation", "style": { "navigationBarTitleText": "观察记录详情" } },
+    { "path": "pages/identify/task", "style": { "navigationBarTitleText": "识别任务详情" } },
+
+    { "path": "pages/qa/index", "style": { "navigationBarTitleText": "知道问答" } },
+
+    { "path": "pages/expert/index", "style": { "navigationBarTitleText": "专家问答" } },
+    { "path": "pages/expert/mine", "style": { "navigationBarTitleText": "我的提问" } },
+    { "path": "pages/expert/question", "style": { "navigationBarTitleText": "问题详情" } },
+    { "path": "pages/expert/questions", "style": { "navigationBarTitleText": "专家工作台" } },
+    { "path": "pages/expert/apply", "style": { "navigationBarTitleText": "专家申请" } },
+    { "path": "pages/expert/notifications", "style": { "navigationBarTitleText": "站内通知" } },
+
+    { "path": "pages/community/index", "style": { "navigationBarTitleText": "社区交流" } },
+    { "path": "pages/community/detail", "style": { "navigationBarTitleText": "分享详情" } },
+    { "path": "pages/community/mine", "style": { "navigationBarTitleText": "我的分享" } },
+    { "path": "pages/community/post", "style": { "navigationBarTitleText": "发布分享" } },
+    { "path": "pages/community/review", "style": { "navigationBarTitleText": "内容审核" } },
+
+    { "path": "pages/area/orgs", "style": { "navigationBarTitleText": "单位与项目" } },
+    { "path": "pages/area/areas", "style": { "navigationBarTitleText": "作业区" } },
+    { "path": "pages/area/area", "style": { "navigationBarTitleText": "作业区详情" } },
+    { "path": "pages/area/project", "style": { "navigationBarTitleText": "项目详情" } },
+
+    { "path": "pages/task/index", "style": { "navigationBarTitleText": "调查任务" } },
+    { "path": "pages/task/my", "style": { "navigationBarTitleText": "我的任务" } },
+    { "path": "pages/task/detail", "style": { "navigationBarTitleText": "任务详情" } },
+    { "path": "pages/task/field", "style": { "navigationBarTitleText": "现场采集" } },
+    { "path": "pages/task/acceptance", "style": { "navigationBarTitleText": "成果验收" } },
+
+    { "path": "pages/statistics/overview", "style": { "navigationBarTitleText": "数据概览" } },
+
+    { "path": "pages/auth/users", "style": { "navigationBarTitleText": "账号与权限" } },
+    { "path": "pages/auth/logs", "style": { "navigationBarTitleText": "操作日志" } },
+    { "path": "pages/auth/files", "style": { "navigationBarTitleText": "文件管理" } }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "white",
+    "navigationBarTitleText": "森知平台",
+    "navigationBarBackgroundColor": "#166534",
+    "backgroundColor": "#f5f7f5"
+  },
+  "tabBar": {
+    "color": "#6b7280",
+    "selectedColor": "#166534",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "black",
+    "list": [
+      { "pagePath": "pages/home/index", "text": "首页" },
+      { "pagePath": "pages/species/index", "text": "图鉴" },
+      { "pagePath": "pages/community/index", "text": "社区" },
+      { "pagePath": "pages/home/mine", "text": "我的" }
+    ]
+  }
+}

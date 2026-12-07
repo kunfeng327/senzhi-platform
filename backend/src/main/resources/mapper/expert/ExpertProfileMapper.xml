@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.expert.mapper.ExpertProfileMapper">
+
+    <sql id="cols">
+        id, user_id, direction, bio, proof_attachment_id, status, review_opinion, reviewer_id,
+        reviewed_at, created_at, is_deleted
+    </sql>
+
+    <select id="selectByUserId" resultType="com.senzhi.expert.entity.ExpertProfile">
+        SELECT <include refid="cols"/> FROM expert_profile
+        WHERE user_id = #{userId} AND is_deleted = 0
+    </select>
+
+    <select id="selectById" resultType="com.senzhi.expert.entity.ExpertProfile">
+        SELECT <include refid="cols"/> FROM expert_profile
+        WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id"
+            parameterType="com.senzhi.expert.entity.ExpertProfile">
+        INSERT INTO expert_profile (user_id, direction, bio, proof_attachment_id, status)
+        VALUES (#{userId}, #{direction}, #{bio}, #{proofAttachmentId}, 'PENDING')
+    </insert>
+
+    <!-- 申请被退回后重新提交：用户只有一份资料（user_id 唯一），复用原记录 -->
+    <update id="reapply" parameterType="com.senzhi.expert.entity.ExpertProfile">
+        UPDATE expert_profile
+        SET direction = #{direction}, bio = #{bio}, proof_attachment_id = #{proofAttachmentId},
+            status = 'PENDING', review_opinion = NULL, reviewer_id = NULL, reviewed_at = NULL,
+            created_at = NOW()
+        WHERE id = #{id} AND user_id = #{userId} AND status = 'REJECTED' AND is_deleted = 0
+    </update>
+
+    <sql id="profileWhere">
+        FROM expert_profile p
+        JOIN user u ON u.id = p.user_id
+        LEFT JOIN attachment a ON a.id = p.proof_attachment_id AND a.is_deleted = 0
+        WHERE p.is_deleted = 0
+        <if test="p.status != null">AND p.status = #{p.status}</if>
+        <!-- 关键词可命中姓名、用户名或专业方向 -->
+        <if test="p.kw != null">
+            AND (u.real_name LIKE CONCAT('%', #{p.kw}, '%')
+                 OR u.username LIKE CONCAT('%', #{p.kw}, '%')
+                 OR p.direction LIKE CONCAT('%', #{p.kw}, '%'))
+        </if>
+    </sql>
+
+    <select id="page" resultType="map">
+        SELECT p.*, u.username, u.real_name AS user_name, a.stored_name AS proof_stored,
+               a.original_name AS proof_name
+        <include refid="profileWhere"/>
+        ORDER BY CASE p.status WHEN 'PENDING' THEN 0 ELSE 1 END, p.id DESC
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*) <include refid="profileWhere"/>
+    </select>
+
+    <update id="updateReview">
+        UPDATE expert_profile
+        SET status = #{status}, review_opinion = #{opinion}, reviewer_id = #{reviewerId},
+            reviewed_at = NOW()
+        WHERE id = #{id} AND status = 'PENDING' AND is_deleted = 0
+    </update>
+
+    <!-- 待审核申请物理删除：user_id 唯一，保留已删记录会导致该用户无法重新申请 -->
+    <delete id="deletePending">
+        DELETE FROM expert_profile WHERE id = #{id} AND status = 'PENDING' AND is_deleted = 0
+    </delete>
+
+    <!-- 审核留痕：写入 content_review，target_type = EXPERT_PROFILE -->
+    <insert id="insertReview">
+        INSERT INTO content_review (target_type, target_id, reviewer_id, action, opinion)
+        VALUES ('EXPERT_PROFILE', #{targetId}, #{reviewerId}, #{action}, #{opinion})
+    </insert>
+
+    <!-- 已认证专家的专业方向，供申请表单的候选下拉使用（前端读 label） -->
+    <select id="directions" resultType="map">
+        SELECT DISTINCT direction AS label
+        FROM expert_profile
+        WHERE is_deleted = 0 AND status = 'APPROVED'
+          AND direction IS NOT NULL AND direction != ''
+        ORDER BY label
+    </select>
+
+</mapper>

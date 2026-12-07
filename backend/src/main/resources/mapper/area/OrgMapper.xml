@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.area.mapper.OrgMapper">
+
+    <insert id="insert" parameterType="com.senzhi.area.entity.Organization"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO organization (name, intro, status)
+        VALUES (#{name}, #{intro}, #{status})
+    </insert>
+
+    <update id="update" parameterType="com.senzhi.area.entity.Organization">
+        UPDATE organization
+        SET name = #{name}, intro = #{intro}, status = #{status}
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <select id="selectByName" resultType="com.senzhi.area.entity.Organization">
+        SELECT * FROM organization WHERE name = #{name}
+    </select>
+
+    <select id="selectById" resultType="com.senzhi.area.entity.Organization">
+        SELECT * FROM organization WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <sql id="pageWhere">
+        FROM organization t
+        WHERE t.is_deleted = 0
+        <include refid="com.senzhi.common.mapper.BaseSql.kw">
+            <property name="col" value="t.name"/>
+        </include>
+        <if test="p.status != null">AND t.status = #{p.status}</if>
+        <if test="p.orgId != null">AND t.id = #{p.orgId}</if>
+    </sql>
+
+    <!-- 一对多关联用子查询计数：成员、项目、作业区 -->
+    <select id="page" resultType="map">
+        SELECT t.id, t.name, t.intro, t.status, t.created_at,
+               (SELECT COUNT(*) FROM org_member m
+                 WHERE m.org_id = t.id AND m.status = 'ACTIVE') AS member_count,
+               (SELECT COUNT(*) FROM project p
+                 WHERE p.org_id = t.id AND p.is_deleted = 0) AS project_count,
+               (SELECT COUNT(*) FROM work_area a
+                 WHERE a.org_id = t.id AND a.is_deleted = 0) AS area_count
+        <include refid="pageWhere"/>
+        ORDER BY t.id DESC
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*)
+        <include refid="pageWhere"/>
+    </select>
+
+    <!-- 下拉选项：服务端已按当前用户范围设置 p.orgId（单位管理者只看本单位） -->
+    <select id="selectOptions" resultType="map">
+        SELECT t.id, t.name, t.status
+        FROM organization t
+        WHERE t.is_deleted = 0
+        <if test="p.status != null">AND t.status = #{p.status}</if>
+        <if test="p.kw != null">AND t.name LIKE CONCAT('%', #{p.kw}, '%')</if>
+        <if test="p.orgId != null">AND t.id = #{p.orgId}</if>
+        ORDER BY t.id
+    </select>
+
+    <select id="usage" resultType="map">
+        SELECT
+            (SELECT COUNT(*) FROM org_member m
+              WHERE m.org_id = #{id} AND m.status = 'ACTIVE') AS member_count,
+            (SELECT COUNT(*) FROM project p WHERE p.org_id = #{id} AND p.is_deleted = 0) AS project_count,
+            (SELECT COUNT(*) FROM work_area a WHERE a.org_id = #{id} AND a.is_deleted = 0) AS area_count
+    </select>
+
+    <update id="logicDelete">
+        UPDATE organization SET is_deleted = 1 WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <!-- 成员：一个用户可能兼任多个角色，按成员记录分组拼接角色编码 -->
+    <sql id="memberCols">
+        m.id AS member_id, m.org_id, m.user_id, m.duty, m.status, m.created_at AS joined_at,
+        u.username, u.real_name, u.status AS user_status, u.org_id AS user_org_id,
+        GROUP_CONCAT(DISTINCT r.code ORDER BY r.id) AS role_codes
+    </sql>
+
+    <sql id="memberFrom">
+        FROM org_member m
+        JOIN user u ON u.id = m.user_id AND u.is_deleted = 0
+        LEFT JOIN user_role ur ON ur.user_id = u.id
+        LEFT JOIN role r ON r.id = ur.role_id AND r.is_deleted = 0
+        WHERE m.org_id = #{orgId}
+        <if test="status != null">AND m.status = #{status}</if>
+    </sql>
+
+    <select id="members" resultType="map">
+        SELECT <include refid="memberCols"/>
+        <include refid="memberFrom"/>
+        GROUP BY m.id
+        ORDER BY m.status DESC, m.id
+    </select>
+
+    <select id="selectUserOptions" resultType="map">
+        SELECT u.id, u.real_name AS name, u.username, o.name AS org_name
+        FROM user u
+        LEFT JOIN organization o ON o.id = u.org_id
+        WHERE u.is_deleted = 0 AND u.status = 'ACTIVE'
+        ORDER BY u.id
+        LIMIT 500
+    </select>
+
+    <select id="memberOptions" resultType="map">
+        SELECT u.id, u.real_name AS name, u.username, m.duty
+        FROM org_member m
+        JOIN user u ON u.id = m.user_id AND u.is_deleted = 0 AND u.status = 'ACTIVE'
+        WHERE m.org_id = #{orgId} AND m.status = 'ACTIVE'
+        ORDER BY m.id
+    </select>
+
+    <select id="selectMember" resultType="map">
+        SELECT <include refid="memberCols"/>
+        <include refid="memberFrom"/>
+        AND m.user_id = #{userId}
+        GROUP BY m.id
+    </select>
+
+    <insert id="insertMember">
+        INSERT INTO org_member (org_id, user_id, duty, status)
+        VALUES (#{orgId}, #{userId}, #{duty}, 'ACTIVE')
+    </insert>
+
+    <update id="updateMember">
+        UPDATE org_member
+        <set>
+            <if test="duty != null">duty = #{duty},</if>
+            <if test="status != null">status = #{status},</if>
+        </set>
+        WHERE id = #{id}
+    </update>
+
+    <!-- 一对一关联用子查询实现：是本单位成员，或持有系统管理员角色 -->
+    <select id="countValidMember" resultType="long">
+        SELECT COUNT(*)
+        FROM user u
+        WHERE u.id = #{userId} AND u.is_deleted = 0 AND u.status = 'ACTIVE'
+          AND (u.org_id = #{orgId} OR EXISTS (
+                SELECT 1 FROM user_role ur JOIN role r ON r.id = ur.role_id AND r.is_deleted = 0
+                WHERE ur.user_id = u.id AND r.code IN ('ADMIN', 'SUPER_ADMIN')))
+    </select>
+
+    <update id="clearUserOrg">
+        UPDATE user SET org_id = NULL
+        WHERE id = #{userId} AND org_id = #{orgId}
+    </update>
+
+</mapper>

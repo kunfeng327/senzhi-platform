@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.species.mapper.SpeciesMapper">
+
+    <sql id="pageWhere">
+        FROM species s
+        LEFT JOIN taxon t ON t.id = s.taxon_id
+        LEFT JOIN attachment a ON a.id = s.image_attachment_id AND a.is_deleted = 0
+        WHERE s.is_deleted = 0
+        <if test="p.kw != null">
+            AND (s.name LIKE CONCAT('%', #{p.kw}, '%')
+                 OR s.scientific_name LIKE CONCAT('%', #{p.kw}, '%')
+                 OR s.species_no LIKE CONCAT('%', #{p.kw}, '%'))
+        </if>
+        <if test="p.category != null">AND s.category = #{p.category}</if>
+        <if test="p.status != null and p.status != 'ALL'">AND s.status = #{p.status}</if>
+        <if test="p.status == null">AND s.status = 'PUBLISHED'</if>
+        <if test="p.habitat != null">AND s.habitat LIKE CONCAT('%', #{p.habitat}, '%')</if>
+        <if test="p.taxonomy != null">AND t.taxon_rank = #{p.taxonomy}</if>
+        <!-- 上级分类节点：包含其全部下级物种 -->
+        <if test="p.taxonIds != null and p.taxonIds.size() > 0">
+            AND s.taxon_id IN
+            <foreach collection="p.taxonIds" item="x" open="(" separator="," close=")">#{x}</foreach>
+        </if>
+    </sql>
+
+    <select id="page" resultType="map">
+        SELECT s.*, t.name AS taxon_name, t.taxon_rank AS taxon_rank, a.stored_name AS image_stored
+        <include refid="pageWhere"/>
+        ORDER BY s.id
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*) <include refid="pageWhere"/>
+    </select>
+
+    <sql id="cols">
+        s.id, s.species_no, s.taxon_id, s.category, s.name, s.scientific_name, s.habitat,
+        s.features, s.description, s.protection_level, s.protection_source, s.source, s.status,
+        s.maintainer_id, s.image_attachment_id, s.created_at, s.updated_at, s.is_deleted,
+        a.stored_name AS image_stored
+    </sql>
+
+    <select id="selectById" resultType="com.senzhi.species.entity.Species">
+        SELECT <include refid="cols"/>
+        FROM species s
+        LEFT JOIN attachment a ON a.id = s.image_attachment_id AND a.is_deleted = 0
+        WHERE s.id = #{id} AND s.is_deleted = 0
+    </select>
+
+    <select id="selectByNo" resultType="com.senzhi.species.entity.Species">
+        SELECT <include refid="cols"/>
+        FROM species s
+        LEFT JOIN attachment a ON a.id = s.image_attachment_id AND a.is_deleted = 0
+        WHERE s.species_no = #{speciesNo} AND s.is_deleted = 0
+    </select>
+
+    <select id="selectByIds" resultType="com.senzhi.species.entity.Species">
+        SELECT * FROM species
+        WHERE is_deleted = 0 AND id IN
+        <foreach collection="ids" item="i" open="(" separator="," close=")">#{i}</foreach>
+    </select>
+
+    <insert id="insert" parameterType="com.senzhi.species.entity.Species"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO species (species_no, taxon_id, category, name, scientific_name, habitat,
+                             features, description, protection_level, protection_source, source,
+                             status, maintainer_id, image_attachment_id)
+        VALUES (#{speciesNo}, #{taxonId}, #{category}, #{name}, #{scientificName}, #{habitat},
+                #{features}, #{description}, #{protectionLevel}, #{protectionSource}, #{source},
+                #{status}, #{maintainerId}, #{imageAttachmentId})
+    </insert>
+
+    <update id="update" parameterType="com.senzhi.species.entity.Species">
+        UPDATE species
+        SET taxon_id = #{taxonId}, category = #{category}, name = #{name},
+            scientific_name = #{scientificName}, habitat = #{habitat}, features = #{features},
+            description = #{description}, protection_level = #{protectionLevel},
+            protection_source = #{protectionSource}, source = #{source}, status = #{status},
+            maintainer_id = #{maintainerId}, image_attachment_id = #{imageAttachmentId}
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <update id="logicDelete">
+        UPDATE species SET is_deleted = 1 WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <select id="countReferences" resultType="int">
+        SELECT (SELECT COUNT(*) FROM species_sample WHERE species_id = #{id} AND is_deleted = 0)
+             + (SELECT COUNT(*) FROM observation WHERE species_id = #{id} AND is_deleted = 0)
+             + (SELECT COUNT(*) FROM favorite WHERE species_id = #{id})
+             + (SELECT COUNT(*) FROM identify_result WHERE species_id = #{id})
+             + (SELECT COUNT(*) FROM field_task WHERE target_species_id = #{id} AND is_deleted = 0)
+             + (SELECT COUNT(*) FROM expert_question WHERE species_id = #{id} AND is_deleted = 0)
+             + (SELECT COUNT(*) FROM knowledge_relation
+                WHERE is_deleted = 0 AND ((subject_type = 'SPECIES' AND subject_id = #{id})
+                                          OR (object_type = 'SPECIES' AND object_id = #{id})))
+             + (SELECT COUNT(*) FROM taxon WHERE species_id = #{id} AND is_deleted = 0)
+    </select>
+
+    <select id="recommended" resultType="map">
+        SELECT s.id, s.species_no, s.category, s.name, s.scientific_name, s.habitat,
+               a.stored_name AS image_stored,
+               (SELECT COUNT(*) FROM favorite f WHERE f.species_id = s.id) AS favorite_count
+        FROM species s
+        LEFT JOIN attachment a ON a.id = s.image_attachment_id AND a.is_deleted = 0
+        WHERE s.is_deleted = 0 AND s.status = 'PUBLISHED'
+        <if test="category != null">AND s.category = #{category}</if>
+        ORDER BY favorite_count DESC, s.id
+        LIMIT #{limit}
+    </select>
+
+    <select id="sampleStats" resultType="map">
+        SELECT species_id, media_type, COUNT(DISTINCT id) AS cnt
+        FROM species_sample
+        WHERE is_deleted = 0 AND species_id IN
+        <foreach collection="ids" item="i" open="(" separator="," close=")">#{i}</foreach>
+        GROUP BY species_id, media_type
+    </select>
+
+    <sql id="favWhere">
+        FROM favorite f
+        JOIN species s ON s.id = f.species_id AND s.is_deleted = 0
+        LEFT JOIN attachment a ON a.id = s.image_attachment_id AND a.is_deleted = 0
+        WHERE f.user_id = #{userId}
+        <include refid="com.senzhi.common.mapper.BaseSql.kw">
+            <property name="col" value="s.name"/>
+        </include>
+        <if test="p.category != null">AND s.category = #{p.category}</if>
+    </sql>
+
+    <select id="favoritesOf" resultType="map">
+        SELECT f.id AS favorite_id, f.created_at AS favorited_at, s.id, s.species_no, s.category,
+               s.name, s.scientific_name, s.habitat, a.stored_name AS image_stored
+        <include refid="favWhere"/>
+        ORDER BY f.id DESC
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="countFavorites" resultType="long">
+        SELECT COUNT(*) <include refid="favWhere"/>
+    </select>
+
+    <select id="favoriteIds" resultType="long">
+        SELECT species_id FROM favorite
+        WHERE user_id = #{userId} AND species_id IN
+        <foreach collection="speciesIds" item="i" open="(" separator="," close=")">#{i}</foreach>
+    </select>
+
+</mapper>

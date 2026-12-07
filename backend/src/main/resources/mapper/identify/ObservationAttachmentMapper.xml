@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.identify.mapper.ObservationAttachmentMapper">
+
+    <insert id="insert">
+        INSERT INTO observation_attachment (observation_id, sample_id)
+        VALUES (#{observationId}, #{sampleId})
+    </insert>
+
+    <select id="countLink" resultType="int">
+        SELECT COUNT(*) FROM observation_attachment
+        WHERE observation_id = #{observationId} AND sample_id = #{sampleId}
+    </select>
+
+    <delete id="deleteLink">
+        DELETE FROM observation_attachment
+        WHERE observation_id = #{observationId} AND sample_id = #{sampleId}
+    </delete>
+
+    <delete id="deleteByObservation">
+        DELETE FROM observation_attachment WHERE observation_id = #{observationId}
+    </delete>
+
+    <!-- 样本列表：样本关联附件与物种 -->
+    <select id="selectSamples" resultType="map">
+        SELECT oa.id AS link_id, ss.id, ss.sample_no, ss.species_id, ss.media_type, ss.source,
+               ss.description, ss.collected_at, ss.review_status,
+               sp.name AS species_name, sp.species_no,
+               a.stored_name, a.original_name, a.content_type, a.size
+        FROM observation_attachment oa
+        JOIN species_sample ss ON ss.id = oa.sample_id AND ss.is_deleted = 0
+        LEFT JOIN species sp ON sp.id = ss.species_id
+        LEFT JOIN attachment a ON a.id = ss.attachment_id AND a.is_deleted = 0
+        WHERE oa.observation_id = #{observationId}
+        ORDER BY oa.id
+    </select>
+
+</mapper>

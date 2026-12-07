@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.community.mapper.PostMapper">
+
+    <!-- 列表用子查询统计点赞数、有效评论数与首图，避免一对多 JOIN 造成的重复计数 -->
+    <sql id="stats">
+        (SELECT COUNT(*) FROM post_like l WHERE l.post_id = t.id) AS like_count,
+        (SELECT COUNT(*) FROM comment c WHERE c.post_id = t.id AND c.status = 'PUBLISHED'
+            AND c.is_deleted = 0) AS comment_count,
+        (SELECT a.stored_name FROM file_relation r
+            JOIN attachment a ON a.id = r.attachment_id AND a.is_deleted = 0
+            WHERE r.biz_type = 'POST' AND r.biz_id = t.id ORDER BY r.id LIMIT 1) AS image_stored
+    </sql>
+
+    <!--
+      status 由服务层给定：游客与非管理员固定为 PUBLISHED，本人分享不限状态；
+      登录用户查本人分享时追加数据范围 scope；管理员可按 status 查询全部。
+    -->
+    <sql id="pageWhere">
+        FROM post t
+        JOIN user u ON u.id = t.author_id
+        WHERE t.is_deleted = 0
+        <if test="p.kw != null">
+            AND (t.title LIKE CONCAT('%', #{p.kw}, '%')
+                 OR t.content LIKE CONCAT('%', #{p.kw}, '%'))
+        </if>
+        <if test="p.category != null">AND t.category = #{p.category}</if>
+        <if test="p.status != null and p.status != 'ALL'">AND t.status = #{p.status}</if>
+        <include refid="com.senzhi.common.mapper.BaseSql.scope"/>
+    </sql>
+
+    <select id="page" resultType="map">
+        SELECT t.id, t.author_id, t.category, t.title, t.status, t.observation_id, t.has_pending,
+               t.review_opinion, t.published_at, t.created_at, t.updated_at,
+               u.real_name AS author_name, u.username AS author_username,
+               <include refid="stats"/>
+        <include refid="pageWhere"/>
+        ORDER BY t.updated_at DESC, t.id DESC
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*) <include refid="pageWhere"/>
+    </select>
+
+    <sql id="pendingWhere">
+        FROM post t
+        JOIN user u ON u.id = t.author_id
+        WHERE t.is_deleted = 0 AND (t.status = 'PENDING' OR t.has_pending = 1)
+        <if test="p.kw != null">
+            AND (t.title LIKE CONCAT('%', #{p.kw}, '%')
+                 OR t.pending_title LIKE CONCAT('%', #{p.kw}, '%'))
+        </if>
+        <if test="p.category != null">AND t.category = #{p.category}</if>
+        <!-- kind：NEW 仅新提交待审的帖子，EDIT 仅已公开帖子的待审核修改 -->
+        <if test="p.kind == 'NEW'">AND t.status = 'PENDING'</if>
+        <if test="p.kind == 'EDIT'">AND t.has_pending = 1</if>
+    </sql>
+
+    <select id="pendingPage" resultType="map">
+        SELECT t.id, t.author_id, t.category, t.title, t.status, t.has_pending,
+               t.review_opinion, t.published_at, t.created_at, t.updated_at,
+               u.real_name AS author_name, u.username AS author_username,
+               t.content, t.pending_title, t.pending_content,
+               <include refid="stats"/>
+        <include refid="pendingWhere"/>
+        ORDER BY t.updated_at, t.id
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="countPending" resultType="long">
+        SELECT COUNT(*) <include refid="pendingWhere"/>
+    </select>
+
+    <!-- 单条帖子及作者姓名、统计数，供详情页使用 -->
+    <select id="selectRow" resultType="map">
+        SELECT t.id, t.author_id, u.real_name AS author_name, u.username AS author_username,
+               <include refid="stats"/>
+        FROM post t
+        JOIN user u ON u.id = t.author_id
+        WHERE t.id = #{id} AND t.is_deleted = 0
+    </select>
+
+    <sql id="cols">
+        t.id, t.author_id, t.category, t.title, t.content, t.status, t.observation_id,
+        t.pending_content, t.pending_title, t.has_pending, t.review_opinion, t.published_at,
+        t.created_at, t.updated_at, t.is_deleted
+    </sql>
+
+    <select id="selectById" resultType="com.senzhi.community.entity.Post">
+        SELECT <include refid="cols"/> FROM post t WHERE t.id = #{id} AND t.is_deleted = 0
+    </select>
+
+    <insert id="insert" parameterType="com.senzhi.community.entity.Post"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO post (author_id, category, title, content, status, observation_id)
+        VALUES (#{authorId}, #{category}, #{title}, #{content}, #{status}, #{observationId})
+    </insert>
+
+    <!-- 草稿、退回、下架的帖子尚未公开，修改直接生效 -->
+    <update id="updateDirect" parameterType="com.senzhi.community.entity.Post">
+        UPDATE post
+        SET category = #{category}, title = #{title}, content = #{content}, observation_id = #{observationId},
+            pending_title = NULL, pending_content = NULL, has_pending = 0, review_opinion = NULL
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <!-- 已公开的帖子：新内容只写入待审核版本，title/content 保持不变 -->
+    <update id="savePending">
+        UPDATE post
+        SET category = #{category}, observation_id = #{observationId},
+            pending_title = #{title}, pending_content = #{content}, has_pending = 1
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <update id="applyPending">
+        UPDATE post
+        SET title = pending_title, content = pending_content,
+            pending_title = NULL, pending_content = NULL, has_pending = 0,
+            status = 'PUBLISHED', review_opinion = NULL, published_at = #{publishedAt}
+        WHERE id = #{id} AND is_deleted = 0 AND has_pending = 1
+    </update>
+
+    <update id="discardPending">
+        UPDATE post
+        SET pending_title = NULL, pending_content = NULL, has_pending = 0, review_opinion = #{opinion}
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <!-- 退回时一并丢弃待审核修改，作者看到的是公开版本 -->
+    <update id="updateStatus">
+        UPDATE post
+        SET status = #{status}, review_opinion = #{opinion}
+        <if test="status == 'PUBLISHED'">, published_at = NOW()</if>
+        <if test="status == 'REJECTED'">, pending_title = NULL, pending_content = NULL, has_pending = 0</if>
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <update id="logicDelete">
+        UPDATE post SET is_deleted = 1 WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <select id="countAll" resultType="long">
+        SELECT COUNT(*) FROM post WHERE is_deleted = 0 AND status != 'DRAFT'
+    </select>
+
+    <delete id="deleteRelations">
+        DELETE FROM file_relation WHERE biz_type = #{bizType} AND biz_id = #{bizId}
+    </delete>
+
+    <select id="likedIds" resultType="long">
+        SELECT post_id FROM post_like
+        WHERE user_id = #{userId} AND post_id IN
+        <foreach collection="ids" item="i" open="(" separator="," close=")">#{i}</foreach>
+    </select>
+
+    <insert id="insertLikeIgnore">
+        INSERT IGNORE INTO post_like (post_id, user_id) VALUES (#{postId}, #{userId})
+    </insert>
+
+    <delete id="deleteLike">
+        DELETE FROM post_like WHERE post_id = #{postId} AND user_id = #{userId}
+    </delete>
+
+    <select id="countLikes" resultType="long">
+        SELECT COUNT(*) FROM post_like WHERE post_id = #{postId}
+    </select>
+
+</mapper>

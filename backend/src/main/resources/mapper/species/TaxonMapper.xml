@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.species.mapper.TaxonMapper">
+
+    <insert id="insert" parameterType="com.senzhi.species.entity.Taxon"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO taxon (parent_id, name, scientific_name, taxon_rank, source, sort, species_id)
+        VALUES (#{parentId}, #{name}, #{scientificName}, #{rank}, #{source}, #{sort}, #{speciesId})
+    </insert>
+
+    <update id="update" parameterType="com.senzhi.species.entity.Taxon">
+        UPDATE taxon
+        SET parent_id = #{parentId}, name = #{name}, scientific_name = #{scientificName},
+            taxon_rank = #{taxonRank}, source = #{source}, sort = #{sort}, species_id = #{speciesId}
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <select id="selectById" resultType="com.senzhi.species.entity.Taxon">
+        SELECT * FROM taxon WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <select id="selectAll" resultType="com.senzhi.species.entity.Taxon">
+        SELECT * FROM taxon WHERE is_deleted = 0 ORDER BY parent_id IS NULL DESC, sort, id
+    </select>
+
+    <select id="countChildren" resultType="int">
+        SELECT COUNT(*) FROM taxon WHERE parent_id = #{id} AND is_deleted = 0
+    </select>
+
+    <update id="logicDelete">
+        UPDATE taxon SET is_deleted = 1 WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <select id="countSpeciesByTaxon" resultType="map">
+        SELECT taxon_id, COUNT(DISTINCT id) AS cnt
+        FROM species
+        WHERE is_deleted = 0 AND status = 'PUBLISHED' AND taxon_id IS NOT NULL
+        GROUP BY taxon_id
+    </select>
+
+</mapper>

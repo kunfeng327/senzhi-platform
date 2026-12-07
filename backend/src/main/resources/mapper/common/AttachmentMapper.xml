@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.common.file.AttachmentMapper">
+
+    <insert id="insert" parameterType="com.senzhi.common.file.Attachment"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO attachment (stored_name, original_name, path, media_type, content_type,
+                                size, uploader_id, visibility)
+        VALUES (#{storedName}, #{originalName}, #{path}, #{mediaType}, #{contentType},
+                #{size}, #{uploaderId}, #{visibility})
+    </insert>
+
+    <select id="selectById" resultType="com.senzhi.common.file.Attachment">
+        SELECT * FROM attachment WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <select id="selectByStoredName" resultType="com.senzhi.common.file.Attachment">
+        SELECT * FROM attachment WHERE stored_name = #{storedName} AND is_deleted = 0
+    </select>
+
+    <select id="selectByIds" resultType="com.senzhi.common.file.Attachment">
+        SELECT * FROM attachment WHERE is_deleted = 0 AND id IN
+        <foreach collection="ids" item="i" open="(" separator="," close=")">#{i}</foreach>
+    </select>
+
+    <select id="page" resultType="map">
+        SELECT a.*, u.real_name AS uploader_name,
+               (SELECT COUNT(*) FROM file_relation r WHERE r.attachment_id = a.id) AS relation_count
+        FROM attachment a
+        LEFT JOIN user u ON u.id = a.uploader_id
+        WHERE a.is_deleted = 0
+        <include refid="com.senzhi.common.mapper.BaseSql.kw">
+            <property name="col" value="a.original_name"/>
+        </include>
+        <if test="p.mediaType != null">AND a.media_type = #{p.mediaType}</if>
+        <include refid="com.senzhi.common.mapper.BaseSql.scope"/>
+        ORDER BY a.id DESC
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*)
+        FROM attachment a
+        WHERE a.is_deleted = 0
+        <include refid="com.senzhi.common.mapper.BaseSql.kw">
+            <property name="col" value="a.original_name"/>
+        </include>
+        <if test="p.mediaType != null">AND a.media_type = #{p.mediaType}</if>
+        <include refid="com.senzhi.common.mapper.BaseSql.scope"/>
+    </select>
+
+    <update id="logicDelete">
+        UPDATE attachment SET is_deleted = 1 WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <select id="countRelations" resultType="int">
+        SELECT COUNT(*) FROM file_relation WHERE attachment_id = #{attachmentId}
+    </select>
+
+    <insert id="insertRelation">
+        INSERT INTO file_relation (biz_type, biz_id, attachment_id)
+        VALUES (#{bizType}, #{bizId}, #{attachmentId})
+    </insert>
+
+    <select id="relations" resultType="map">
+        SELECT a.id, a.stored_name, a.original_name, a.media_type, a.content_type, a.size
+        FROM file_relation r
+        JOIN attachment a ON a.id = r.attachment_id AND a.is_deleted = 0
+        WHERE r.biz_type = #{bizType} AND r.biz_id = #{bizId}
+        ORDER BY r.id
+    </select>
+
+</mapper>

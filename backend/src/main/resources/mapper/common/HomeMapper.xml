@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.common.web.HomeMapper">
+
+    <!-- 首页数字均来自各业务表实时统计，只计已发布、未删除的数据 -->
+    <select id="stats" resultType="map">
+        SELECT (SELECT COUNT(*) FROM species WHERE is_deleted = 0 AND status = 'PUBLISHED') AS species_count,
+               (SELECT COUNT(*) FROM species_sample WHERE is_deleted = 0) AS sample_count,
+               (SELECT COUNT(*) FROM observation WHERE is_deleted = 0 AND status = 'APPROVED') AS observation_count,
+               (SELECT COUNT(*) FROM user WHERE is_deleted = 0) AS user_count,
+               (SELECT COUNT(*) FROM post WHERE is_deleted = 0 AND status = 'PUBLISHED') AS post_count
+    </select>
+
+    <select id="recommendedSpecies" resultType="map">
+        SELECT s.id, s.name, s.scientific_name, s.category, s.habitat, a.stored_name
+        FROM species s
+        LEFT JOIN attachment a ON a.id = s.image_attachment_id AND a.is_deleted = 0
+        WHERE s.is_deleted = 0 AND s.status = 'PUBLISHED'
+        ORDER BY (SELECT COUNT(*) FROM favorite f WHERE f.species_id = s.id) DESC, s.id
+        LIMIT #{limit}
+    </select>
+
+    <select id="latestPosts" resultType="map">
+        SELECT p.id, p.title, p.category, u.real_name, p.published_at
+        FROM post p
+        LEFT JOIN user u ON u.id = p.author_id
+        WHERE p.is_deleted = 0 AND p.status = 'PUBLISHED'
+        ORDER BY p.published_at DESC, p.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="announcements" resultType="map">
+        SELECT id, title, content, published_at
+        FROM announcement
+        WHERE is_deleted = 0
+        ORDER BY published_at DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="publicQuestions" resultType="map">
+        SELECT q.id, q.title, q.direction, q.status, u.real_name
+        FROM expert_question q
+        LEFT JOIN user u ON u.id = q.user_id
+        WHERE q.is_deleted = 0 AND q.is_public = 1 AND q.status IN ('ANSWERED', 'CLOSED')
+        ORDER BY q.updated_at DESC, q.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 公开记录只展示行政区与生境，不查询经纬度列 -->
+    <select id="publicObservations" resultType="map">
+        SELECT o.id, o.observe_no, o.observe_date, o.quantity, o.behavior,
+               COALESCE(s.name, o.tentative_name, '待鉴定') AS species_name,
+               w.region, u.real_name
+        FROM observation o
+        LEFT JOIN species s ON s.id = o.species_id
+        LEFT JOIN work_area w ON w.id = o.work_area_id
+        LEFT JOIN user u ON u.id = o.user_id
+        WHERE o.is_deleted = 0 AND o.status = 'APPROVED' AND o.public_scope != 'PRIVATE'
+        ORDER BY o.updated_at DESC, o.id DESC
+        LIMIT #{limit}
+    </select>
+</mapper>

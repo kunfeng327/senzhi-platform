@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.identify.mapper.VerificationMapper">
+
+    <insert id="insert" parameterType="com.senzhi.identify.entity.Verification"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO verification (target_type, target_id, expert_id, conclusion, species_id, opinion, created_at)
+        VALUES (#{targetType}, #{targetId}, #{expertId}, #{conclusion}, #{speciesId}, #{opinion}, #{createdAt})
+    </insert>
+
+    <!-- 复核历史：专家姓名与结论物种 -->
+    <select id="listByTarget" resultType="map">
+        SELECT v.*, u.real_name AS expert_name, u.username AS expert_username,
+               sp.name AS species_name, sp.species_no, sp.scientific_name
+        FROM verification v
+        LEFT JOIN user u ON u.id = v.expert_id
+        LEFT JOIN species sp ON sp.id = v.species_id
+        WHERE v.target_type = #{targetType} AND v.target_id = #{targetId}
+        ORDER BY v.id DESC
+    </select>
+
+    <!-- 待复核队列：观察记录与识别任务各取 review_status = REQUESTED 的记录后合并 -->
+    <sql id="queueUnion">
+        SELECT 'OBSERVATION' AS target_type, o.id AS target_id, o.observe_no AS target_no,
+               CONCAT(o.observe_no, ' · ', COALESCE(sp.name, o.tentative_name, '待鉴定')) AS title,
+               o.user_id AS submitter_id, u.real_name AS submitter_name,
+               o.updated_at AS request_at, o.species_id, o.habitat, o.status,
+               o.review_comment AS background,
+               (SELECT a.stored_name
+                FROM observation_attachment oa
+                JOIN species_sample ss ON ss.id = oa.sample_id AND ss.is_deleted = 0
+                JOIN attachment a ON a.id = ss.attachment_id AND a.is_deleted = 0
+                WHERE oa.observation_id = o.id
+                ORDER BY oa.id LIMIT 1) AS thumb_stored
+        FROM observation o
+        LEFT JOIN species sp ON sp.id = o.species_id
+        JOIN user u ON u.id = o.user_id
+        WHERE o.is_deleted = 0 AND o.review_status = 'REQUESTED'
+        UNION ALL
+        SELECT 'IDENTIFY' AS target_type, t.id AS target_id, t.task_no AS target_no,
+               CONCAT(t.task_no, ' · ', t.task_type) AS title,
+               t.user_id AS submitter_id, u.real_name AS submitter_name,
+               t.finish_time AS request_at, r.species_id, NULL AS habitat, t.status,
+               t.review_request AS background,
+               a.stored_name AS thumb_stored
+        FROM identify_task t
+        LEFT JOIN attachment a ON a.id = t.attachment_id AND a.is_deleted = 0
+        LEFT JOIN identify_result r ON r.id = (SELECT MIN(r2.id) FROM identify_result r2 WHERE r2.task_id = t.id)
+        JOIN user u ON u.id = t.user_id
+        WHERE t.is_deleted = 0 AND t.review_status = 'REQUESTED'
+    </sql>
+
+    <select id="queue" resultType="map">
+        SELECT q.* FROM (
+            <include refid="queueUnion"/>
+        ) q
+        <where>
+            <if test="p.targetType != null">AND q.target_type = #{p.targetType}</if>
+            <if test="p.kw != null">
+                AND (q.title LIKE CONCAT('%', #{p.kw}, '%') OR q.submitter_name LIKE CONCAT('%', #{p.kw}, '%'))
+            </if>
+        </where>
+        ORDER BY q.request_at DESC, q.target_id DESC
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="countQueue" resultType="long">
+        SELECT COUNT(*) FROM (
+            <include refid="queueUnion"/>
+        ) q
+        <where>
+            <if test="p.targetType != null">AND q.target_type = #{p.targetType}</if>
+            <if test="p.kw != null">
+                AND (q.title LIKE CONCAT('%', #{p.kw}, '%') OR q.submitter_name LIKE CONCAT('%', #{p.kw}, '%'))
+            </if>
+        </where>
+    </select>
+
+    <select id="expertUserIds" resultType="long">
+        SELECT DISTINCT u.id
+        FROM user u
+        JOIN user_role ur ON ur.user_id = u.id
+        JOIN role r ON r.id = ur.role_id AND r.is_deleted = 0
+        WHERE r.code = 'EXPERT' AND u.status = 'ACTIVE' AND u.is_deleted = 0
+        ORDER BY u.id
+    </select>
+
+</mapper>

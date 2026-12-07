@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.auth.mapper.UserMapper">
+
+    <insert id="insert" parameterType="com.senzhi.auth.entity.User"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO user (username, password_hash, real_name, email, phone, status, org_id,
+                          security_question, security_answer_hash)
+        VALUES (#{username}, #{passwordHash}, #{realName}, #{email}, #{phone}, 'ACTIVE', #{orgId},
+                #{securityQuestion}, #{securityAnswerHash})
+    </insert>
+
+    <select id="selectById" resultType="com.senzhi.auth.entity.User">
+        SELECT * FROM user WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <select id="selectByUsername" resultType="com.senzhi.auth.entity.User">
+        SELECT * FROM user WHERE username = #{username} AND is_deleted = 0
+    </select>
+
+    <select id="selectRoleCodes" resultType="string">
+        SELECT r.code FROM user_role ur
+        JOIN role r ON r.id = ur.role_id AND r.is_deleted = 0
+        WHERE ur.user_id = #{userId}
+        ORDER BY r.id
+    </select>
+
+    <update id="updateProfile" parameterType="com.senzhi.auth.entity.User">
+        UPDATE user
+        SET real_name = #{realName}, email = #{email}, phone = #{phone}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updatePassword">
+        UPDATE user SET password_hash = #{passwordHash} WHERE id = #{id}
+    </update>
+
+    <update id="updateSecurity">
+        UPDATE user
+        SET security_question = #{question}, security_answer_hash = #{answerHash}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE user SET status = #{status} WHERE id = #{id}
+    </update>
+
+    <update id="updateOrg">
+        UPDATE user SET org_id = #{orgId} WHERE id = #{id}
+    </update>
+
+    <update id="logicDelete">
+        UPDATE user SET is_deleted = 1 WHERE id = #{id}
+    </update>
+
+    <sql id="pageWhere">
+        FROM user u
+        LEFT JOIN organization o ON o.id = u.org_id
+        LEFT JOIN user_role ur ON ur.user_id = u.id
+        LEFT JOIN role r ON r.id = ur.role_id
+        WHERE u.is_deleted = 0
+        <if test="p.kw != null">
+            AND (u.username LIKE CONCAT('%', #{p.kw}, '%')
+                 OR u.real_name LIKE CONCAT('%', #{p.kw}, '%'))
+        </if>
+        <if test="p.status != null">AND u.status = #{p.status}</if>
+        <if test="p.orgId != null">AND u.org_id = #{p.orgId}</if>
+        <if test="p.role != null">
+            AND EXISTS (SELECT 1 FROM user_role x JOIN role rr ON rr.id = x.role_id
+                        WHERE x.user_id = u.id AND rr.code = #{p.role})
+        </if>
+        <include refid="com.senzhi.common.mapper.BaseSql.scope"/>
+    </sql>
+
+    <select id="page" resultType="map">
+        SELECT u.id, u.username, u.real_name, u.email, u.phone, u.status, u.org_id,
+               o.name AS org_name, u.created_at,
+               GROUP_CONCAT(DISTINCT r.code ORDER BY r.id) AS role_codes,
+               GROUP_CONCAT(DISTINCT r.name ORDER BY r.id SEPARATOR '、') AS role_names
+        <include refid="pageWhere"/>
+        GROUP BY u.id
+        ORDER BY u.id DESC
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(DISTINCT u.id)
+        <include refid="pageWhere"/>
+    </select>
+
+    <select id="selectOrgManagers" resultType="long">
+        SELECT u.id FROM user u
+        JOIN user_role ur ON ur.user_id = u.id
+        JOIN role r ON r.id = ur.role_id AND r.code = 'ORG_MANAGER'
+        WHERE u.org_id = #{orgId} AND u.status = 'ACTIVE' AND u.is_deleted = 0
+    </select>
+
+    <select id="countActive" resultType="long">
+        SELECT COUNT(*) FROM user WHERE is_deleted = 0 AND status = 'ACTIVE'
+    </select>
+
+    <select id="selectByIds" resultType="map">
+        SELECT id, username, real_name, org_id FROM user
+        WHERE is_deleted = 0 AND id IN
+        <foreach collection="ids" item="i" open="(" separator="," close=")">#{i}</foreach>
+    </select>
+
+</mapper>

@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.identify.mapper.ObservationMapper">
+
+    <insert id="insert" parameterType="com.senzhi.identify.entity.Observation"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO observation (observe_no, user_id, org_id, task_id, work_area_id, zone_id, point_id,
+                                 species_id, tentative_name, observe_date, habitat, quantity, behavior,
+                                 description, longitude, latitude, coord_sys, location_source,
+                                 accuracy_m, located_at, manual_reason, status, review_comment,
+                                 public_scope, identify_task_id, review_status)
+        VALUES (#{observeNo}, #{userId}, #{orgId}, #{taskId}, #{workAreaId}, #{zoneId}, #{pointId},
+                #{speciesId}, #{tentativeName}, #{observeDate}, #{habitat}, #{quantity}, #{behavior},
+                #{description}, #{longitude}, #{latitude}, #{coordSys}, #{locationSource},
+                #{accuracyM}, #{locatedAt}, #{manualReason}, #{status}, #{reviewComment},
+                #{publicScope}, #{identifyTaskId}, #{reviewStatus})
+    </insert>
+
+    <update id="update" parameterType="com.senzhi.identify.entity.Observation">
+        UPDATE observation
+        SET task_id = #{taskId}, work_area_id = #{workAreaId}, point_id = #{pointId},
+            species_id = #{speciesId}, tentative_name = #{tentativeName}, observe_date = #{observeDate},
+            habitat = #{habitat}, quantity = #{quantity}, behavior = #{behavior}, description = #{description},
+            longitude = #{longitude}, latitude = #{latitude}, location_source = #{locationSource},
+            accuracy_m = #{accuracyM}, located_at = #{locatedAt}, manual_reason = #{manualReason},
+            status = #{status}, review_status = #{reviewStatus}, review_comment = #{reviewComment},
+            public_scope = #{publicScope}
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <select id="selectById" resultType="com.senzhi.identify.entity.Observation">
+        SELECT * FROM observation WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <!-- 记录及关联的物种、作业区、调查任务、识别任务与记录人 -->
+    <select id="selectRow" resultType="map">
+        SELECT t.*, sp.name AS species_name, sp.species_no, sp.scientific_name,
+               w.name AS area_name, w.region AS area_region,
+               ft.task_no, ft.goal AS task_goal, it.task_no AS identify_no, it.task_type AS identify_type,
+               u.real_name AS user_name
+        FROM observation t
+        LEFT JOIN species sp ON sp.id = t.species_id
+        LEFT JOIN work_area w ON w.id = t.work_area_id
+        LEFT JOIN field_task ft ON ft.id = t.task_id
+        LEFT JOIN identify_task it ON it.id = t.identify_task_id
+        LEFT JOIN user u ON u.id = t.user_id
+        WHERE t.id = #{id} AND t.is_deleted = 0
+    </select>
+
+    <sql id="pageWhere">
+        FROM observation t
+        LEFT JOIN species sp ON sp.id = t.species_id
+        LEFT JOIN work_area w ON w.id = t.work_area_id
+        LEFT JOIN field_task ft ON ft.id = t.task_id
+        LEFT JOIN identify_task it ON it.id = t.identify_task_id
+        LEFT JOIN user u ON u.id = t.user_id
+        WHERE t.is_deleted = 0
+        <if test="p.kw != null">
+            AND (t.observe_no LIKE CONCAT('%', #{p.kw}, '%')
+                 OR t.tentative_name LIKE CONCAT('%', #{p.kw}, '%')
+                 OR sp.name LIKE CONCAT('%', #{p.kw}, '%'))
+        </if>
+        <if test="p.status != null">AND t.status = #{p.status}</if>
+        <if test="p.speciesId != null">AND t.species_id = #{p.speciesId}</if>
+        <if test="p.taskId != null">AND t.task_id = #{p.taskId}</if>
+        <if test="p.workAreaId != null">AND t.work_area_id = #{p.workAreaId}</if>
+        <if test="p.locationSource != null">AND t.location_source = #{p.locationSource}</if>
+        <if test="p.from != null">AND t.observe_date &gt;= #{p.from}</if>
+        <if test="p.to != null">AND t.observe_date &lt;= #{p.to}</if>
+        <include refid="com.senzhi.common.mapper.BaseSql.scope"/>
+    </sql>
+
+    <select id="page" resultType="map">
+        SELECT t.*, sp.name AS species_name, sp.species_no, w.name AS area_name, w.region AS area_region,
+               ft.task_no, it.task_no AS identify_no, u.real_name AS user_name
+        <include refid="pageWhere"/>
+        ORDER BY t.observe_date DESC, t.id DESC
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*) <include refid="pageWhere"/>
+    </select>
+
+    <update id="updateStatus">
+        UPDATE observation
+        SET status = #{status}, review_status = #{reviewStatus}, review_comment = #{reviewComment}
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <!-- species_id 为空时保持原物种；status 为空时不改变业务状态 -->
+    <update id="updateReview">
+        UPDATE observation
+        SET review_status = #{reviewStatus}, review_comment = #{reviewComment},
+            status = COALESCE(#{status}, status),
+            species_id = COALESCE(#{speciesId}, species_id)
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <update id="updateReviewIfRequested">
+        UPDATE observation
+        SET review_status = #{reviewStatus}, review_comment = #{reviewComment},
+            status = #{status},
+            species_id = COALESCE(#{speciesId}, species_id)
+        WHERE id = #{id} AND is_deleted = 0 AND review_status = 'REQUESTED'
+    </update>
+
+    <!-- 来源样本随观察记录一起逻辑删除 -->
+    <update id="deleteSamplesOf">
+        UPDATE species_sample SET is_deleted = 1
+        WHERE observation_id = #{observationId} AND is_deleted = 0
+    </update>
+
+    <update id="logicDelete">
+        UPDATE observation SET is_deleted = 1 WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <!-- 公开列表不返回经纬度，位置只到行政区 / 作业区名称 -->
+    <sql id="publicWhere">
+        FROM observation t
+        LEFT JOIN species sp ON sp.id = t.species_id
+        LEFT JOIN work_area w ON w.id = t.work_area_id
+        LEFT JOIN user u ON u.id = t.user_id
+        WHERE t.is_deleted = 0 AND t.status = 'APPROVED' AND t.public_scope &lt;&gt; 'PRIVATE'
+        <if test="p.kw != null">
+            AND (sp.name LIKE CONCAT('%', #{p.kw}, '%')
+                 OR t.tentative_name LIKE CONCAT('%', #{p.kw}, '%')
+                 OR t.description LIKE CONCAT('%', #{p.kw}, '%'))
+        </if>
+        <if test="p.speciesId != null">AND t.species_id = #{p.speciesId}</if>
+        <if test="p.areaId != null">AND t.work_area_id = #{p.areaId}</if>
+    </sql>
+
+    <select id="publicPage" resultType="map">
+        SELECT t.id, t.observe_no, t.observe_date, t.habitat, t.quantity, t.behavior, t.description,
+               t.public_scope, t.created_at, t.species_id,
+               sp.name AS species_name, sp.species_no, w.name AS area_name, w.region AS area_region,
+               u.real_name AS observer_name
+        <include refid="publicWhere"/>
+        ORDER BY t.observe_date DESC, t.id DESC
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="publicCount" resultType="long">
+        SELECT COUNT(*) <include refid="publicWhere"/>
+    </select>
+
+</mapper>

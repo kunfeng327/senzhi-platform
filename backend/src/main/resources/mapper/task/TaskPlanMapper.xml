@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.task.mapper.TaskPlanMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO task_plan_version (task_id, version, snapshot, published_by, published_at)
+        VALUES (#{taskId}, #{version}, #{snapshot}, #{publishedBy, jdbcType=BIGINT}, #{publishedAt})
+    </insert>
+
+    <!-- 没有快照时返回 0，与 field_task.plan_version 的“未发布”约定一致 -->
+    <select id="maxVersion" resultType="int">
+        SELECT COALESCE(MAX(version), 0) FROM task_plan_version WHERE task_id = #{taskId}
+    </select>
+
+    <select id="latest" resultType="map">
+        SELECT id, task_id, version, snapshot, published_by, published_at
+        FROM task_plan_version WHERE task_id = #{taskId}
+        ORDER BY version DESC LIMIT 1
+    </select>
+
+    <!-- 版本列表不返回快照正文，避免列表接口过大 -->
+    <select id="list" resultType="map">
+        SELECT v.id, v.task_id, v.version, v.published_by, v.published_at,
+               u.real_name AS publisher_name, CHAR_LENGTH(v.snapshot) AS snapshot_size
+        FROM task_plan_version v LEFT JOIN user u ON u.id = v.published_by
+        WHERE v.task_id = #{taskId}
+        ORDER BY v.version DESC
+    </select>
+
+</mapper>

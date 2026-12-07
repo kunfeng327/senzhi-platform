@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.expert.mapper.QaMapper">
+
+    <select id="topics" resultType="com.senzhi.expert.entity.QaTopic">
+        SELECT id, topic, keywords, question, answer, species_id, entity_id
+        FROM qa_topic WHERE is_deleted = 0 ORDER BY id
+    </select>
+
+    <!-- ids 为空时返回全部已发布物种 -->
+    <select id="speciesNames" resultType="map">
+        SELECT id, name, scientific_name FROM species
+        WHERE is_deleted = 0 AND status = 'PUBLISHED'
+        <if test="ids != null and ids.size() > 0">
+            AND id IN <foreach collection="ids" item="i" open="(" separator="," close=")">#{i}</foreach>
+        </if>
+        ORDER BY LENGTH(name) DESC, id
+    </select>
+
+    <select id="selectEntity" resultType="map">
+        SELECT id, entity_type, name, summary, source
+        FROM knowledge_entity WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+</mapper>

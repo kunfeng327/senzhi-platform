@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.senzhi.area.mapper.AreaMapper">
+
+    <insert id="insert" parameterType="com.senzhi.area.entity.WorkArea"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO work_area (area_no, org_id, name, habitat, key_species, region,
+                               center_lng, center_lat, boundary_type, boundary, boundary_version,
+                               status, manager_id, description)
+        VALUES (#{areaNo}, #{orgId}, #{name}, #{habitat}, #{keySpecies}, #{region},
+                #{centerLng}, #{centerLat}, #{boundaryType}, #{boundary}, #{boundaryVersion},
+                #{status}, #{managerId}, #{description})
+    </insert>
+
+    <update id="update" parameterType="com.senzhi.area.entity.WorkArea">
+        UPDATE work_area
+        SET org_id = #{orgId}, name = #{name}, habitat = #{habitat}, key_species = #{keySpecies},
+            region = #{region}, center_lng = #{centerLng}, center_lat = #{centerLat},
+            boundary_type = #{boundaryType}, boundary = #{boundary}, boundary_version = #{boundaryVersion},
+            status = #{status}, manager_id = #{managerId}, description = #{description}
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <select id="selectById" resultType="com.senzhi.area.entity.WorkArea">
+        SELECT * FROM work_area WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <select id="selectNames" resultType="map">
+        SELECT o.name AS org_name, u.real_name AS manager_name
+        FROM work_area t
+        LEFT JOIN organization o ON o.id = t.org_id
+        LEFT JOIN user u ON u.id = t.manager_id
+        WHERE t.id = #{id}
+    </select>
+
+    <!--
+      数据范围：visibleAll 不限（系统管理员）；visibleOrg 限本单位（单位成员）；
+      hidden 表示当前用户不属任何单位，不可见作业区。
+    -->
+    <sql id="pageWhere">
+        FROM work_area t
+        LEFT JOIN organization o ON o.id = t.org_id
+        LEFT JOIN user mu ON mu.id = t.manager_id
+        WHERE t.is_deleted = 0
+        <if test="p.hidden != null">AND 1 = 0</if>
+        <if test="p.visibleOrg != null">AND t.org_id = #{p.visibleOrg}</if>
+        <if test="p.kw != null">
+            AND (t.name LIKE CONCAT('%', #{p.kw}, '%')
+                 OR t.area_no LIKE CONCAT('%', #{p.kw}, '%')
+                 OR t.habitat LIKE CONCAT('%', #{p.kw}, '%')
+                 OR t.key_species LIKE CONCAT('%', #{p.kw}, '%'))
+        </if>
+        <if test="p.orgId != null">AND t.org_id = #{p.orgId}</if>
+        <if test="p.status != null">AND t.status = #{p.status}</if>
+        <if test="p.boundaryType != null">AND t.boundary_type = #{p.boundaryType}</if>
+    </sql>
+
+    <select id="page" resultType="map">
+        SELECT t.id, t.area_no, t.org_id, t.name, t.habitat, t.key_species, t.region,
+               t.center_lng, t.center_lat, t.boundary_type, t.boundary, t.boundary_version,
+               t.status, t.manager_id, t.description, t.created_at, t.updated_at,
+               o.name AS org_name, mu.real_name AS manager_name,
+               (SELECT COUNT(*) FROM area_zone z
+                 WHERE z.area_id = t.id AND z.is_deleted = 0 AND z.status = 'ACTIVE') AS zone_count,
+               (SELECT COUNT(*) FROM field_task f
+                 WHERE f.area_id = t.id AND f.is_deleted = 0) AS task_count
+        <include refid="pageWhere"/>
+        ORDER BY t.id DESC
+        LIMIT #{p.offset}, #{p.limit}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*)
+        <include refid="pageWhere"/>
+    </select>
+
+    <select id="selectForMap" resultType="map">
+        SELECT t.id, t.name, t.org_id, o.name AS org_name, t.boundary, t.boundary_type,
+               t.center_lng, t.center_lat, t.status,
+               (SELECT COUNT(*) FROM field_task f
+                 WHERE f.area_id = t.id AND f.is_deleted = 0) AS task_count
+        <include refid="pageWhere"/>
+        ORDER BY t.id DESC
+    </select>
+
+    <select id="selectOptions" resultType="map">
+        SELECT t.id, t.name, t.org_id, t.status, t.region, t.center_lng, t.center_lat,
+               t.boundary_type, t.boundary, t.boundary_version
+        <include refid="pageWhere"/>
+        ORDER BY t.id DESC
+    </select>
+
+    <update id="updateStatus">
+        UPDATE work_area SET status = #{status} WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <update id="logicDelete">
+        UPDATE work_area SET is_deleted = 1 WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <!-- 执行记录：任务、观察记录、样本。任一存在即不可删除 -->
+    <select id="usage" resultType="map">
+        SELECT
+            (SELECT COUNT(*) FROM field_task f WHERE f.area_id = #{id} AND f.is_deleted = 0) AS task_count,
+            (SELECT COUNT(*) FROM observation ob WHERE ob.work_area_id = #{id} AND ob.is_deleted = 0) AS observation_count,
+            (SELECT COUNT(*) FROM species_sample ss WHERE ss.work_area_id = #{id} AND ss.is_deleted = 0) AS sample_count
+    </select>
+
+    <select id="countManagingInOrg" resultType="long">
+        SELECT COUNT(*) FROM work_area
+        WHERE org_id = #{orgId} AND manager_id = #{userId} AND is_deleted = 0
+    </select>
+
+</mapper>

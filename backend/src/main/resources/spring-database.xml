@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xmlns:context="http://www.springframework.org/schema/context"
+       xmlns:tx="http://www.springframework.org/schema/tx"
+       xsi:schemaLocation="
+       http://www.springframework.org/schema/beans
+       https://www.springframework.org/schema/beans/spring-beans.xsd
+       http://www.springframework.org/schema/context
+       https://www.springframework.org/schema/context/spring-context.xsd
+       http://www.springframework.org/schema/tx
+       https://www.springframework.org/schema/tx/spring-tx.xsd">
+
+    <!-- 数据库连接口令只来自本地配置：jdbc-local.properties（不入库）或环境变量，默认值为课程演示口令 -->
+    <context:property-placeholder ignore-resource-not-found="true"
+                                  location="file:${senzhi.config:./jdbc-local.properties}"/>
+
+    <bean id="dataSource"
+          class="org.springframework.jdbc.datasource.DriverManagerDataSource">
+        <property name="driverClassName" value="com.mysql.cj.jdbc.Driver"/>
+        <property name="url"
+                  value="#{environment['SENZHI_DB_URL'] ?: 'jdbc:mysql://localhost:3306/senzhi?useUnicode=true&amp;characterEncoding=UTF-8&amp;serverTimezone=Asia/Shanghai&amp;allowPublicKeyRetrieval=true&amp;useSSL=false'}"/>
+        <property name="username" value="#{environment['SENZHI_DB_USER'] ?: 'root'}"/>
+        <property name="password" value="#{environment['SENZHI_DB_PASSWORD'] ?: '123456'}"/>
+    </bean>
+
+    <bean id="sqlSessionFactory"
+          class="org.mybatis.spring.SqlSessionFactoryBean">
+        <property name="dataSource" ref="dataSource"/>
+        <property name="mapperLocations" value="classpath*:mapper/**/*.xml"/>
+        <!-- 只给实体类注册短别名：com.senzhi 下同名类（如两个 ReviewService）会让别名冲突 -->
+        <property name="typeAliasesPackage"
+                  value="com.senzhi.area.entity,com.senzhi.auth.entity,com.senzhi.common.entity,com.senzhi.community.entity,com.senzhi.expert.entity,com.senzhi.identify.entity,com.senzhi.species.entity,com.senzhi.statistics.entity,com.senzhi.task.entity"/>
+        <!-- 下划线列名自动映射到驼峰属性：created_at -> createdAt -->
+        <property name="configuration">
+            <bean class="org.apache.ibatis.session.Configuration">
+                <property name="mapUnderscoreToCamelCase" value="true"/>
+            </bean>
+        </property>
+    </bean>
+
+    <bean class="org.mybatis.spring.mapper.MapperScannerConfigurer">
+        <property name="basePackage" value="com.senzhi"/>
+        <property name="annotationClass" value="org.apache.ibatis.annotations.Mapper"/>
+    </bean>
+
+    <bean id="jdbcTemplate" class="org.springframework.jdbc.core.JdbcTemplate">
+        <property name="dataSource" ref="dataSource"/>
+    </bean>
+
+    <bean id="transactionManager"
+          class="org.springframework.jdbc.datasource.DataSourceTransactionManager">
+        <property name="dataSource" ref="dataSource"/>
+    </bean>
+
+    <!-- 声明式事务：多表操作由 @Transactional 保证一致性 -->
+    <tx:annotation-driven transaction-manager="transactionManager"/>
+
+    <!-- 上传文件保存目录：本地配置 senzhi.upload.dir，或环境变量 SENZHI_UPLOAD_DIR -->
+    <bean id="uploadDir" class="java.lang.String">
+        <constructor-arg value="#{environment['SENZHI_UPLOAD_DIR'] ?: systemProperties['java.io.tmpdir'] + '/senzhi-uploads'}"/>
+    </bean>
+</beans>
